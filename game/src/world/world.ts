@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Collision } from './collision';
 import * as T from './textures';
-import { buildLandmarks, buildStationHall } from './landmarks';
+import { buildLandmarks, buildStationHall, buildKiosk, type HallInfo } from './landmarks';
 import { buildStations, type StationMeta, type Platform } from './station';
 import { buildLod2, buildRail, loadBin, orthoGround, type Lod2Meta, type RailMeta } from './lod2';
 
@@ -277,7 +277,7 @@ float gh(vec2 p){ p = mod(p, 251.0); return fract(sin(dot(p, vec2(12.9898, 78.23
   const roofB = new ChunkedBuilder();
   const GF = 4.2;
   const platforms: Platform[] = [];
-  let stationStairs: { x: number; z: number } | null = null;
+  let stationStairs: HallInfo | null = null;
   let railYFn: (x: number, z: number) => number | null = () => null;
   if (data.lod2 && data.lod2Bin) {
     for (const b of data.buildings) b.r.forEach(ring => collision.addRing(ring));
@@ -613,6 +613,15 @@ float gh(vec2 p){ p = mod(p, 251.0); return fract(sin(dot(p, vec2(12.9898, 78.23
     if (px < 0 || pz < 0 || px >= W || pz >= H) return 0;
     return hdata[(pz * W + px) * 4] > 127 ? 0.13 : 0;
   };
+
+  // Gelber Kiosk: auf dem Gehweg vor dem Empfangsgebäude (erste freie Gehwegstelle entlang der Frontnormale)
+  if (stationStairs) {
+    const f = stationStairs.front;
+    // Vorplatz (kein eigener Gehweg-Layer): fester Platz vor dem Ostteil der Front
+    const t = 0.62, d = 10;
+    const x = f.a[0] + (f.b[0] - f.a[0]) * t + f.nx * d, z = f.a[1] + (f.b[1] - f.a[1]) * t + f.nz * d;
+    buildKiosk(group, collision, x, z, Math.atan2(f.nx, f.nz), heightAt(x, z), aniso);
+  }
 
   const mapCanvas = document.createElement('canvas'); mapCanvas.width = W; mapCanvas.height = H;
   const mg = mapCanvas.getContext('2d')!;

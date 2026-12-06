@@ -385,7 +385,7 @@ class Game {
     for (let i = 0; i < P.length; i++) {
       if (!P[i].main) continue;
       // Charlottenburg: Treppe im Empfangsgebäude (Front zum Stuttgarter Platz)
-      if (P[i].name === 'Charlottenburg' && this.stationStairs) { this._exits.push({ i, ...this.stationStairs }); continue; }
+      if (P[i].name === 'Charlottenburg' && this.stationStairs) { this._exits.push({ i, x: this.stationStairs.x, z: this.stationStairs.z }); continue; }
       // sonst: nächster Gehweg seitlich der Trasse
       const p = P[i]; let found: { x: number; z: number } | null = null;
       for (let r = 14; r < 80 && !found; r += 3) for (const sgn of [1, -1]) for (const along of [0, 0.3, -0.3]) {

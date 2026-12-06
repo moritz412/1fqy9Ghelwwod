@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import type { AlkisB } from './lod2';
 import { facadeUniforms } from './lod2';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Collision } from './collision';
 
 const PX = 48; // Pixel pro Meter
 
@@ -247,10 +249,105 @@ function haus102(W: number, H: number): Facade {
 
 // ---------------------------------------------------------------- Aufbau
 
-const DEFS: { addr: string; build: (W: number, H: number) => Facade }[] = [
+/** Nachkriegs-Eckblock Kaiser-Friedrich-Straße / Stuttgarter Platz: weißer Putz, durchlaufende
+ *  Balkonbänder mit hellen Brüstungsplatten, Treppenhäuser mit Glasbausteinbändern, Ladenzeile im EG,
+ *  an der Ecke ein Obst- und Gemüsemarkt (Name fiktiv) mit Markise und Kistenauslage. */
+function nachkrieg(cornerRight: boolean, shops: [string, string, string][]) {
+  return (W: number, H: number): Facade => {
+    const GF = 4.0, FL = 2.75;
+    const N = Math.max(1, Math.floor((H - GF - 0.5) / FL));
+    const top = GF + N * FL;
+    const extras: Extra[] = [];
+    const B = 6.4, nb = Math.max(1, Math.round(W / B)), bw = W / nb;
+    const stairEvery = 4;
+    // Markt an der Ecke: die 2 Achsen am Eckende
+    const mk = Math.min(2, nb);
+    const mU0 = cornerRight ? W - mk * bw : 0, mU1 = cornerRight ? W : mk * bw;
+    return {
+      W, H, extras, plaster: 0xdedbd2,
+      paint: p => {
+        rect(p, 0, 0, W, H, '#e0ddd5');
+        noise(p, 0, GF, W, H - GF, 0.03, 2400);
+        // Attika / Dachkante
+        rect(p, 0, top, W, H - top, '#d4d1c9'); rect(p, 0, top, W, 0.18, '#bdbab2');
+        for (let b = 0; b < nb; b++) {
+          const u = b * bw;
+          const stair = b % stairEvery === 2 && b !== nb - 1;
+          if (stair) {
+            // Treppenhaus: senkrechtes Glasbausteinband über alle Geschosse, Haustür im EG
+            rect(p, u + bw / 2 - 0.6, GF + 0.6, 1.2, top - GF - 1.0, '#b9c3c4', 0.2, '#3a3a30');
+            p.c.strokeStyle = 'rgba(90,100,100,0.45)'; p.c.lineWidth = 1;
+            for (let yy = GF + 0.6; yy < top - 0.4; yy += 0.2) { p.c.beginPath(); p.c.moveTo((u + bw / 2 - 0.6) * PX, (p.H - yy) * PX); p.c.lineTo((u + bw / 2 + 0.6) * PX, (p.H - yy) * PX); p.c.stroke(); }
+            for (let xx = -0.6; xx <= 0.6; xx += 0.2) { p.c.beginPath(); p.c.moveTo((u + bw / 2 + xx) * PX, (p.H - GF - 0.6) * PX); p.c.lineTo((u + bw / 2 + xx) * PX, (p.H - top + 0.4) * PX); p.c.stroke(); }
+            for (let f = 0; f < N; f++) win(p, u + 0.8, GF + f * FL + 0.85, 1.2, 1.35, { key: b * 31 + f, sill: '#c4c1b8' });
+            for (let f = 0; f < N; f++) win(p, u + bw - 2.0, GF + f * FL + 0.85, 1.2, 1.35, { key: b * 37 + f, sill: '#c4c1b8' });
+            continue;
+          }
+          // Balkonzone (links in der Achse) und Fensterzone (rechts)
+          const bu0 = u + 0.5, bwid = bw * 0.62;
+          for (let f = 0; f < N; f++) {
+            const y = GF + f * FL;
+            rect(p, bu0, y + 0.05, bwid, FL - 0.1, '#c9c6be');
+            noise(p, bu0, y + 0.05, bwid, FL - 0.1, 0.05, 80);
+            win(p, bu0 + 0.35, y + 0.2, 0.95, 2.15, { key: b * 13 + f, cross: false });
+            win(p, bu0 + 1.55, y + 0.95, bwid - 1.95, 1.4, { key: b * 17 + f });
+            win(p, u + bw * 0.62 + 0.9, y + 0.9, bw * 0.38 - 1.3, 1.4, { key: b * 19 + f, sill: '#c4c1b8' });
+            // Regenspuren unter der Balkonplatte
+            p.c.fillStyle = 'rgba(70,65,55,0.10)'; p.c.fillRect((bu0) * PX, (p.H - y) * PX, bwid * PX, 0.35 * PX);
+            // Balkon: Platte, Brüstungsplatte (abwechselnd hell / blassblau), Handlauf
+            const panel = (b + f) % 3 === 0 ? 0xb8c8cf : 0xeeece6;
+            extras.push({ box: [bu0 - 0.15, y - 0.02, bwid + 0.3, 0.16, 1.25, 0], col: 0xd3d0c8 });
+            extras.push({ box: [bu0 - 0.15, y + 0.14, bwid + 0.3, 0.85, 0.06, 1.2], col: panel, rough: 0.6 });
+            extras.push({ box: [bu0 - 0.15, y + 0.99, bwid + 0.3, 0.05, 0.08, 1.2], col: 0x6f7476, rough: 0.4 });
+            if (hsh(b, f) > 0.55) extras.push({ box: [bu0 + 0.3, y + 1.0, 0.6, 0.35, 0.4, 0], col: hsh(f, b) > 0.5 ? 0x4c7a36 : 0xc04a3a });
+          }
+        }
+        // Erdgeschoss: Ladenzeile, dunkler Sockel, Kragplatte
+        rect(p, 0, 0, W, GF, '#3a3c3e', 0.5);
+        noise(p, 0, 0, W, GF, 0.05, 600);
+        rect(p, 0, GF - 0.35, W, 0.35, '#c8c5bc');
+        let si = 0;
+        for (let b = 0; b < nb; b++) {
+          const u = b * bw;
+          if (u + 0.1 >= mU0 && u + bw - 0.1 <= mU1) continue;
+          if (b % stairEvery === 2 && b !== nb - 1) {
+            rect(p, u + bw / 2 - 0.75, 0, 1.5, 2.6, '#22211f', 0.5); rect(p, u + bw / 2 - 0.65, 0.1, 1.3, 2.4, '#5a6470', 0.15, '#2a2418');
+            continue;
+          }
+          const [name, bg, fg] = shops[si++ % shops.length];
+          shopfront(p, u + 0.3, 0.1, bw - 0.6, 2.85, '#9aa0a3', ['#f1c232', '#ffffff', '#c9a26b', '#d9442b', '#7fb3d5'], b * 7 + 1);
+          sign(p, u + 0.3, 3.0, bw - 0.6, 0.6, bg, fg, name);
+        }
+        // Obst- und Gemüsemarkt an der Ecke
+        shopfront(p, mU0 + 0.3, 0.1, mU1 - mU0 - 0.6, 2.85, '#d0d3d4', ['#d9442b', '#f1c232', '#3b8b3b', '#f08a24', '#7a2f8a', '#9acd32'], 77);
+        sign(p, mU0 + 0.3, 3.0, mU1 - mU0 - 0.6, 0.7, '#1f6b35', '#fff6d0', 'NALAN FRISCHMARKT · OBST · GEMÜSE');
+        // Markise und Kistenauslage als 3D
+        extras.push({ box: [mU0 + 0.3, 2.85, mU1 - mU0 - 0.6, 0.08, 2.2, 0], col: 0x2f8a46, rough: 0.8 });
+        extras.push({ box: [mU0 + 0.3, 2.65, mU1 - mU0 - 0.6, 0.22, 0.05, 2.18], col: 0xf4f1e6, rough: 0.8, rail: false } as Extra);
+        const crates = [0xd9442b, 0xf1c232, 0x3b8b3b, 0xf08a24, 0x9acd32, 0x7a2f8a, 0xe86a5a];
+        for (let u = mU0 + 0.8, k = 0; u < mU1 - 1.4; u += 1.25, k++) {
+          if (Math.abs(u - (mU0 + mU1) / 2) < 0.9) continue; // Eingang frei
+          extras.push({ box: [u, 0, 1.1, 0.7, 1.3, 0], col: 0x7a5a3a });
+          extras.push({ box: [u + 0.05, 0.7, 0.5, 0.18, 1.2, 0], col: crates[k % crates.length], rough: 0.7 });
+          extras.push({ box: [u + 0.55, 0.7, 0.5, 0.18, 1.2, 0], col: crates[(k + 3) % crates.length], rough: 0.7 });
+        }
+      },
+    };
+  };
+}
+
+const NK_SHOPS: [string, string, string][] = [
+  ['BÄCKEREI KORNHAUS', '#7a4a22', '#f6e7c8'], ['WÄSCHEREI PLATZ', '#2b5c8a', '#ffffff'], ['SPÄTI 24', '#151515', '#ffd23f'],
+  ['APOTHEKE AM PLATZ', '#c0182a', '#ffffff'], ['IMBISS ÇINAR', '#e3a21a', '#2a1a0a'], ['SCHUH & SCHLÜSSEL', '#3c3c3c', '#e8e8e8'],
+  ['FRISEUR LINEA', '#efe6da', '#3a2a1a'], ['HANDY-SERVICE', '#1c6fb5', '#ffffff'],
+];
+
+const DEFS: { addr: string; dir?: [number, number]; build: (W: number, H: number) => Facade }[] = [
   { addr: 'Kantstraße 102', build: haus102 },
   { addr: 'Kantstraße 103', build: haus103 },
   { addr: 'Kantstraße 104', build: haus104 },
+  { addr: 'Kaiser-Friedrich-Straße 56, 57; Kantstraße 101; Stuttgarter Platz 10, 11', dir: [-1, 0], build: nachkrieg(true, NK_SHOPS) },
+  { addr: 'Kaiser-Friedrich-Straße 56, 57; Kantstraße 101; Stuttgarter Platz 10, 11', dir: [0, 1], build: nachkrieg(false, NK_SHOPS.slice(3)) },
 ];
 
 /** Straßenseitige Kante eines Grundrisses (Dezimeter-Ring): die längste nach außen zur Straße (-z) zeigende Kante. */
@@ -283,7 +380,7 @@ export function buildLandmarks(group: THREE.Group, buildings: AlkisB[], heights:
   for (const def of DEFS) {
     const idx = buildings.findIndex(b => b.a === def.addr);
     if (idx < 0) continue;
-    const e = frontEdge((buildings[idx] as any).r[0], [0, -1]);
+    const e = frontEdge((buildings[idx] as any).r[0], def.dir ?? [0, -1]);
     const [nx, nz] = e.n;
     // Betrachter blickt auf die Fassade: links ist die Kante mit kleinerer Rechts-Koordinate
     const rx = nz, rz = -nx;
@@ -343,17 +440,25 @@ export function buildLandmarks(group: THREE.Group, buildings: AlkisB[], heights:
       for (let i = 0; i < 128; i += 10) x.fillRect(i, 0, 3, 64);
       const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; return t;
     })();
+    // Extras nach Material gebündelt (wenige Drawcalls auch bei langen Blöcken)
+    const buckets = new Map<string, { geos: THREE.BufferGeometry[]; ex: Extra }>();
+    const rot = new THREE.Matrix4().makeRotationY(Math.atan2(nx, nz));
     for (const ex of fac.extras) {
       const [u, y, w, h, d, o] = ex.box;
       const geo = new THREE.BoxGeometry(w, h, ex.rail ? 0.03 : d);
+      if (ex.rail) { const uv = geo.attributes.uv as THREE.BufferAttribute; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * w * 1.2); }
+      const c = P(u + w / 2, y + h / 2, (ex.rail ? o : d / 2 + (o ?? 0)));
+      geo.applyMatrix4(new THREE.Matrix4().makeTranslation(c[0], c[1], c[2]).multiply(rot));
+      const key = `${ex.rail ? 1 : 0}|${ex.col}|${ex.rough ?? 0.85}`;
+      if (!buckets.has(key)) buckets.set(key, { geos: [], ex });
+      buckets.get(key)!.geos.push(geo);
+    }
+    for (const { geos, ex } of buckets.values()) {
       const m = ex.rail
-        ? new THREE.MeshStandardMaterial({ color: ex.col, map: railTex.clone(), alphaTest: 0.5, transparent: false, side: THREE.DoubleSide, metalness: 0.5, roughness: 0.5 })
+        ? new THREE.MeshStandardMaterial({ color: ex.col, map: railTex, alphaTest: 0.5, side: THREE.DoubleSide, metalness: 0.5, roughness: 0.5 })
         : new THREE.MeshStandardMaterial({ color: ex.col, roughness: ex.rough ?? 0.85 });
-      if (ex.rail) { m.map!.repeat.set(w * 1.2, 1); m.map!.needsUpdate = true; }
-      const b = new THREE.Mesh(geo, m);
-      const c = P(u + w / 2, y + h / 2, (ex.rail ? o : d / 2));
-      b.position.set(c[0], c[1], c[2]);
-      b.rotation.y = Math.atan2(nx, nz);
+      const b = new THREE.Mesh(mergeGeometries(geos, false)!, m);
+      geos.forEach(g => g.dispose());
       b.castShadow = true; b.receiveShadow = true;
       group.add(b);
     }
@@ -392,10 +497,11 @@ function blueFront(p: Painter, x: number, y: number, w: number, h: number, key: 
   for (let i = 0; i < w / 0.9; i++) rect(p, x + i * 0.9 + 0.1, y + h - 0.48, 0.7, 0.4, '#3d4a58', 0.3); // Lüftungsgitter
 }
 
-export function buildStationHall(group: THREE.Group, buildings: AlkisB[], aniso: number): { x: number; z: number } | null {
+export interface HallInfo { x: number; z: number; front: { a: [number, number]; b: [number, number]; nx: number; nz: number } }
+export function buildStationHall(group: THREE.Group, buildings: AlkisB[], aniso: number): HallInfo | null {
   const idx = buildings.findIndex(b => b.a === 'Stuttgarter Platz 36');
   if (idx < 0) return null;
-  let stairs: { x: number; z: number } | null = null;
+  let stairs: HallInfo | null = null;
   const r: number[] = (buildings[idx] as any).r[0];
   const n = r.length / 2;
   const H = 5.2;
@@ -468,7 +574,7 @@ export function buildStationHall(group: THREE.Group, buildings: AlkisB[], aniso:
         p.c.fillStyle = '#fff'; p.c.font = `bold ${Math.round(0.65 * PX)}px Helvetica, Arial`; p.c.textAlign = 'center'; p.c.textBaseline = 'middle'; p.c.fillText('S', W * 0.82 * PX, (p.H - 4.13) * PX);
       });
       const su = f.W * 0.3 + 1.8;
-      stairs = { x: f.L[0] + f.tx * su + e.nx * 1.0, z: f.L[1] + f.tz * su + e.nz * 1.0 };
+      stairs = { x: f.L[0] + f.tx * su + e.nx * 1.0, z: f.L[1] + f.tz * su + e.nz * 1.0, front: { a: e.a, b: e.b, nx: e.nx, nz: e.nz } };
       // Vordach (3 m tief) mit Lichtbändern und blauer Stirnkante
       const ang = Math.atan2(e.nx, e.nz);
       const mid = [(e.a[0] + e.b[0]) / 2 + e.nx * 1.55, (e.a[1] + e.b[1]) / 2 + e.nz * 1.55];
@@ -545,4 +651,59 @@ export function buildStationHall(group: THREE.Group, buildings: AlkisB[], aniso:
     group.add(roof);
   }
   return stairs;
+}
+
+// ---------------------------------------------------------------- Gelber Kiosk auf dem Stuttgarter Platz
+
+/** Kleiner gelber Kiosk-Pavillon (Name fiktiv): Flachdach mit Überstand, Verkaufsfenster mit
+ *  Zeitungsauslage, Werbeleiste. Steht auf dem Gehweg vor dem Empfangsgebäude. */
+export function buildKiosk(group: THREE.Group, collision: Collision, x: number, z: number, ang: number, y0: number, aniso: number) {
+  const KW = 4.6, KD = 3.0, KH = 2.75;
+  const root = new THREE.Group(); root.position.set(x, y0, z); root.rotation.y = ang; group.add(root);
+  const side = (W: number, front: boolean) => {
+    const p = painter(W, KH, Math.round(W * 7));
+    rect(p, 0, 0, W, KH, '#f2c418', 0.7);
+    noise(p, 0, 0, W, KH, 0.05, 200);
+    rect(p, 0, 0, W, 0.25, '#4a4a48', 0.8);
+    rect(p, 0, KH - 0.55, W, 0.55, '#1d4f9a', 0.5);
+    if (front) {
+      sign(p, 0.1, KH - 0.52, W - 0.2, 0.48, '#1d4f9a', '#ffffff', 'KIOSK SONNENECK');
+      // Verkaufsfenster mit Ablage, dahinter Regale mit Zeitschriften/Getränken
+      rect(p, 0.5, 0.95, W - 1.0, 1.15, '#20262b', 0.15, '#3a3020');
+      for (let i = 0; i < 18; i++) { const cx = 0.6 + (i % 9) * ((W - 1.2) / 9), cy = 1.05 + Math.floor(i / 9) * 0.5; rect(p, cx, cy, (W - 1.2) / 9 - 0.05, 0.38, ['#e84a3a', '#ffffff', '#3a8ad8', '#f6d04d', '#5aa05a', '#d86ab0'][i % 6], 0.4, '#221a10'); }
+      rect(p, 0.4, 0.85, W - 0.8, 0.1, '#9a9a96', 0.4);
+      // Zeitungsständer unten
+      for (let i = 0; i < 5; i++) rect(p, 0.6 + i * 0.7, 0.3, 0.6, 0.5, ['#ffffff', '#f0e8d0', '#e8eef6'][i % 3], 0.8);
+    } else {
+      // Werbeplakate
+      rect(p, 0.4, 0.5, W - 0.8, 1.4, '#e8e4da', 0.6);
+      sign(p, 0.5, 1.0, W - 1.0, 0.5, '#c0182a', '#ffffff', 'EIS · GETRÄNKE', 'bold', false);
+    }
+    const tex = p.cv.map((c, i) => { const t = new THREE.CanvasTexture(c); t.anisotropy = aniso; if (i < 2) t.colorSpace = THREE.SRGBColorSpace; return t; });
+    const m = new THREE.MeshStandardMaterial({ map: tex[0], emissiveMap: tex[1], emissive: 0xffffff, emissiveIntensity: 0, roughnessMap: tex[2], roughness: 1 });
+    m.onBeforeRender = () => { m.emissiveIntensity = 0.1 + facadeUniforms.uNight.value * 1.2; };
+    return m;
+  };
+  const fm = side(KW, true), sm = side(KD, false);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(KW, KH, KD), [sm, sm, new THREE.MeshStandardMaterial({ color: 0xe0b010 }), sm, fm, sm]);
+  body.position.y = KH / 2; body.castShadow = true; body.receiveShadow = true; root.add(body);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(KW + 0.8, 0.22, KD + 0.8), new THREE.MeshStandardMaterial({ color: 0xf2c418, roughness: 0.6 }));
+  roof.position.y = KH + 0.11; roof.castShadow = true; root.add(roof);
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(KW + 0.82, 0.06, KD + 0.82), new THREE.MeshStandardMaterial({ color: 0x1d4f9a }));
+  trim.position.y = KH + 0.03; root.add(trim);
+  // Klappe über dem Verkaufsfenster, Ablage davor
+  const flap = new THREE.Mesh(new THREE.BoxGeometry(KW - 0.9, 0.05, 0.8), new THREE.MeshStandardMaterial({ color: 0xe0b010, roughness: 0.6 }));
+  flap.position.set(0, 2.15, KD / 2 + 0.38); flap.rotation.x = -0.25; flap.castShadow = true; root.add(flap);
+  const shelf = new THREE.Mesh(new THREE.BoxGeometry(KW - 0.8, 0.06, 0.35), new THREE.MeshStandardMaterial({ color: 0x9a9a96, metalness: 0.4, roughness: 0.4 }));
+  shelf.position.set(0, 0.95, KD / 2 + 0.17); root.add(shelf);
+  // Stehtisch und Getränkekühler
+  const cool = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.6, 0.6), new THREE.MeshStandardMaterial({ color: 0xc0182a, roughness: 0.4, emissive: 0x401010, emissiveIntensity: 0.3 }));
+  cool.position.set(KW / 2 + 0.45, 0.8, KD / 2 - 0.4); cool.castShadow = true; root.add(cool);
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 8), new THREE.MeshStandardMaterial({ color: 0x555555, metalness: 0.6 }));
+  const tab = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.04, 16), new THREE.MeshStandardMaterial({ color: 0xdddddd }));
+  leg.position.set(-KW / 2 - 1.1, 0.55, KD / 2 + 0.6); tab.position.set(-KW / 2 - 1.1, 1.1, KD / 2 + 0.6); root.add(leg, tab);
+  root.updateMatrixWorld(true);
+  const ring: number[] = [];
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const v = new THREE.Vector3(a * (KW / 2 + 0.6), 0, b * KD / 2).applyMatrix4(root.matrixWorld); ring.push(v.x, v.z); }
+  collision.addRing(ring, 1);
 }
