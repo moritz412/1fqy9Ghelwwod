@@ -21,6 +21,10 @@ Alle Quellen: Geoportal Berlin, Lizenz **Datenlizenz Deutschland – Zero – Ve
 | `detailnetz` | Straßenabschnitte mit Namen, Klasse, Richtung | Straßennamen, Verkehrsgraph, Ampelknoten |
 | `strassenbefahrung` | 29 Ebenen: Fahrbahn, Gehweg (mit Belag), Radweg, Parkflächen, Grün, Baumscheiben, Markierungen, Bordsteine, Lichtsignalanlagen, Verkehrszeichen, Poller, Bänke, Papierkörbe, Fahrradbügel, Hydranten, Litfaßsäulen u. a. | Bodenflächen und Stadtmöbel an ihren echten Positionen |
 | `baumbestand` | Straßen- und Anlagenbäume mit Höhe, Kronendurchmesser, Gattung | 6295 Bäume |
+| `a_lod2` (Atom-Download) | 3D-Gebäudemodelle LoD2: echte Höhen, Dachformen, Gebäudeteile | 3290 Gebäude als echte 3D-Körper (`tools/geopipeline/build_lod2.py`) |
+| `truedop_2024` (WMS) | True-Orthophoto 2024, 20 cm | Dachflächen, Gleisbett, Höfe (40 cm/px pro 400-m-Kachel) |
+| `bdom`, `dgm1` (Atom-Download) | Oberflächen- und Geländemodell, 1 m | Höhe der Stadtbahn über Straßenniveau |
+| `ua_flaechennutzung` (WFS) | Umweltatlas reale Nutzung 2024 | Lage der Gleisflächen und Bahnanlagen (`build_rail.py`) |
 
 **Generiert** (dafür gibt es keine offenen Daten, im Datensatz als `generated` markiert): die Straßenlaternen (regelbasiert am Gehwegrand) und die Fußgängerwege.
 Gebiet: rund 3,2 × 1,35 km um Kantstraße 103, von westlich der Wilmersdorfer Straße bis über den Breitscheidplatz hinaus, mit Savignyplatz und Ku'damm.
@@ -33,7 +37,9 @@ Neu erzeugen: `python3 tools/geopipeline/build_world.py`. Die Rohdaten in `data/
 | Bereich | Status | Anmerkung |
 |---|---|---|
 | Weltgeometrie aus Geodaten (Straßen, Gehwege, Gebäude, Bäume, Stadtmöbel) | GETESTET | Sichtprüfung per Screenshot an Kantstraße, Savignyplatz und Ku'damm |
-| Fassaden | IMPLEMENTIERT | prozedural (Altbau, Nachkrieg, Büro). **Nicht** die echten Fassaden, auch nicht die von Nr. 103 |
+| Gebäudekörper | GETESTET | echte LoD2-Geometrie mit Dachformen. Dächer zeigen das echte Luftbild |
+| Fassaden | IMPLEMENTIERT | Shader: Fenster, Gesimse, Stuck, Läden, nachts Licht. Raster und Geschosshöhe folgen der echten Gebäudehöhe und ALKIS-Geschosszahl; Altbau/Nachkrieg wird aus der Geschosshöhe abgeleitet. Die Fassaden sind **keine Fotos** der echten Häuser; dafür gibt es keine offenen Daten |
+| Stadtbahn: Viadukt, Brücken, S-Bahnhof Charlottenburg | IMPLEMENTIERT | Höhe aus bDOM/DGM1, Klinkerbögen und Stahlbrücken vereinfacht, Gleise nur als Luftbild (keine 3D-Schienen, keine Züge) |
 | Spielerfigur, Gehen/Rennen/Springen, Kollision, Kamera | GETESTET | Touch-Joystick und Tastatur |
 | Innenräume: Wohnung, Treppenhaus, Kantkiosk (fiktiv) | GETESTET | |
 | Tageszeit, Sonnenstand für Berlin, Nacht mit Fenster- und Laternenlicht | GETESTET | 1 echte Sekunde = 0,5 Spielminuten |
@@ -50,7 +56,8 @@ Neu erzeugen: `python3 tools/geopipeline/build_world.py`. Die Rohdaten in `data/
 
 ## Bekannte Mängel
 
-- Gebäude sind Kubaturen mit Flachdach und prozeduraler Fassade; Dachformen und Hinterhöfe sind vereinfacht.
+- Fassaden sind prozedural, nicht fotografisch. Brandwände bekommen fälschlich Fenster.
+- Bahnsteige, Bahnsteigdächer und Treppen der Bahnhöfe fehlen noch; Bahnhofshallen stammen aus LoD2.
 - Türen sitzen an den amtlichen Eingangspunkten, aber nicht immer an der optisch passenden Stelle der Fassade.
 - Passanten weichen Hindernissen nur einfach aus.
 - Auf dem iPad startet das Spiel mit der Qualitätsstufe „Niedrig“. Umstellen geht im Handy unter Einstellungen; die Änderung wirkt beim nächsten Start.

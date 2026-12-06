@@ -261,3 +261,25 @@ export function label(text: string, bg: string, fg: string, w = 512, h = 96, fon
   g.fillText(text, w / 2, h / 2 + 2);
   return tex(c, false);
 }
+
+/** Blattbüschel mit Transparenz für Baumkronen (Graustufen, Farbe kommt pro Baum). */
+export function leaves() {
+  const [c, g] = canvas(256, 256);
+  g.clearRect(0, 0, 256, 256);
+  const r = rng(77);
+  // Zweige
+  g.strokeStyle = 'rgba(70,58,45,1)'; g.lineWidth = 2;
+  for (let i = 0; i < 7; i++) { g.beginPath(); g.moveTo(128, 128); const a = r() * Math.PI * 2; g.lineTo(128 + Math.cos(a) * 100, 128 + Math.sin(a) * 100); g.stroke(); }
+  // Blätter: viele kleine Ellipsen, innen dunkler, außen heller; Rand ausgefranst
+  for (let i = 0; i < 1400; i++) {
+    const a = r() * Math.PI * 2, d = Math.pow(r(), 0.6) * 118;
+    const x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d;
+    const l = 150 + (d / 118) * 70 + (r() - 0.5) * 60 - (y - 128) * 0.2;
+    g.fillStyle = `rgb(${l | 0},${l | 0},${l | 0})`;
+    g.save(); g.translate(x, y); g.rotate(r() * Math.PI);
+    g.beginPath(); g.ellipse(0, 0, 3 + r() * 4, 1.8 + r() * 2.2, 0, 0, Math.PI * 2); g.fill(); g.restore();
+  }
+  const t = tex(c, false);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}

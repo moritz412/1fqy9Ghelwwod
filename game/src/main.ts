@@ -9,6 +9,7 @@ import { buildWorld, loadWorld, type Built, type WorldData } from './world/world
 import { HumanRenderer, randomLook, type Look, type Pose } from './world/humans';
 import { buildApartment, buildKiosk, buildStairwell, type Interior } from './world/interiors';
 import { label } from './world/textures';
+import { facadeUniforms } from './world/lod2';
 import { Traffic } from './sim/traffic';
 import { Pedestrians, pedDensity } from './sim/peds';
 import { Sky, dayOfYear } from './sim/sky';
@@ -72,6 +73,7 @@ class Game {
   exterior: Record<string, { x: number; z: number; nx: number; nz: number; tx: number; tz: number }> = {};
   currentAction: { label: string; run: () => void } | null = null;
   shiftCust: Look | null = null;
+  freeCam: number[] | null = null;
   lampLights: THREE.PointLight[] = [];
   lampPos: number[] = [];
   lampT = 0;
@@ -151,7 +153,8 @@ class Game {
       }
       return false;
     };
-    for (const e of this.data.points.entrances) {
+    // Fassaden zeichnet jetzt der Shader; echte Türen nur dort, wo man hinein kann
+    for (const e of [[0, -5], [-92, -5]]) {
       const w = col.nearestWall(e[0] * 0.1, e[1] * 0.1, 2.5);
       if (!w) continue;
       const outA = !inside(w.px + w.nx * 0.5, w.pz + w.nz * 0.5), outB = !inside(w.px - w.nx * 0.5, w.pz - w.nz * 0.5);
@@ -550,6 +553,8 @@ class Game {
     cam.y = Math.max(cam.y, (inside ? 0 : this.world.heightAt(cam.x, cam.z)) + 0.3);
     this.camera.position.copy(cam);
     this.camera.lookAt(tgt);
+    // Freie Kamera (Fotomodus/Tests): [px,py,pz, tx,ty,tz]
+    if (this.freeCam) { const f = this.freeCam; this.camera.position.set(f[0], f[1], f[2]); this.camera.lookAt(f[3], f[4], f[5]); }
   }
 
   // ------------------------------------------------------------------ Schleife
@@ -604,8 +609,10 @@ class Game {
 
     // Licht, Himmel, Nacht
     const sk = this.sky.update(st.dayOfYear, st.d.minutes, this.pos, !outside);
+    this.sky.updateEnv(this.renderer, !outside);
     const n = sk.night;
     for (const nm of this.world.nightMaterials) nm.m.emissiveIntensity = n * nm.max;
+    facadeUniforms.uNight.value = n;
     this.world.glowMaterial.opacity = n * 0.85;
     this.lampT -= dt;
     if (this.lampT <= 0 && outside) {
@@ -661,6 +668,7 @@ class Game {
 // ------------------------------------------------------------------ Start
 const game = new Game();
 (window as any).__game = game; // für automatisierte Tests
+(window as any).__THREE = THREE;
 const bar = $('progress').firstElementChild as HTMLElement;
 const qBtn = $('b-quality');
 const qText = () => { qBtn.textContent = `Grafik: ${settings.quality === 'high' ? 'Hoch' : 'Niedrig'}`; };
@@ -669,7 +677,7 @@ qBtn.addEventListener('click', () => { settings.quality = settings.quality === '
 
 game.load((f, t) => { bar.style.width = `${f * 100}%`; $('loadtext').textContent = `Lade Stadtdaten … ${t}`; })
   .then(() => {
-    $('loadtext').textContent = `${game.data.meta.counts.buildings} Gebäude, ${game.data.meta.counts.trees} Bäume, ${game.data.meta.counts.segments} Straßenabschnitte geladen.`;
+    $('loadtext').textContent = `${game.data.lod2?.b.length ?? game.data.meta.counts.buildings} Gebäude (LoD2), ${game.data.meta.counts.trees} Bäume, Stadtbahn-Viadukt und Luftbild geladen.`;
     const nb = $('b-new') as HTMLButtonElement;
     nb.disabled = false;
     let hasSave = false;

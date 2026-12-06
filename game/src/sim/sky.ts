@@ -33,6 +33,11 @@ export class Sky {
   hemi: THREE.HemisphereLight;
   dome: THREE.Mesh;
   night = 0;
+  envScene = new THREE.Scene();
+  envBuildings!: THREE.Mesh;
+  private envRT: THREE.WebGLRenderTarget | null = null;
+  private envKey = -999;
+  private pmrem: THREE.PMREMGenerator | null = null;
   private uni: { top: { value: THREE.Color }; horizon: { value: THREE.Color }; sunDir: { value: THREE.Vector3 }; sunCol: { value: THREE.Color }; stars: { value: number } };
 
   constructor(private scene: THREE.Scene, private shadows: boolean, shadowSize: number) {
@@ -60,6 +65,14 @@ export class Sky {
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(900, 24, 12), mat);
     this.dome.renderOrder = -1;
     scene.add(this.dome);
+    // Kopie des Himmels für die Umgebungsbeleuchtung (Spiegelungen in Fenstern, Himmelslicht)
+    const envDome = new THREE.Mesh(new THREE.SphereGeometry(900, 24, 12), mat);
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(800, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3a3936 }));
+    ground.position.y = -2;
+    // Häuserkranz: Fenster spiegeln bei flachem Blick die gegenüberliegenden Fassaden statt hellen Himmel
+    this.envBuildings = new THREE.Mesh(new THREE.CylinderGeometry(300, 300, 160, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0x7a736a, side: THREE.BackSide }));
+    this.envBuildings.position.y = 70;
+    this.envScene.add(envDome, ground, this.envBuildings);
     scene.fog = new THREE.Fog(0xcfd8e0, 120, 700);
   }
 
@@ -78,9 +91,10 @@ export class Sky {
     this.sun.color.copy(alt > -2 ? white.clone().lerp(warm, smooth(25, 2, alt)) : moon);
     this.sun.castShadow = this.shadows && alt > -1; // Mondschatten: kaum sichtbar, aber Artefakte an Schaufenstern
     this.sun.intensity = alt > -2 ? 3.0 * smooth(-3, 14, alt) + 0.15 : 0.25;
-    this.hemi.intensity = 0.75 + 0.85 * day;
+    this.hemi.intensity = 0.6 + 0.65 * day;
+    this.scene.environmentIntensity = 0.15 + 0.25 * day;
     this.hemi.color.set(0xbfd4ff).lerp(new THREE.Color(0x56658a), this.night);
-    this.hemi.groundColor.set(0x5a5048).lerp(new THREE.Color(0x3a3430), this.night);
+    this.hemi.groundColor.set(0x6a5a48).lerp(new THREE.Color(0x3a3430), this.night);
     // Himmel
     const topDay = new THREE.Color(0x4f86c6), topNight = new THREE.Color(0x070b18);
     const horDay = new THREE.Color(0xcfdbe6), horNight = new THREE.Color(0x26304a), horDusk = new THREE.Color(0xf0a070);
@@ -95,6 +109,21 @@ export class Sky {
     fog.near = indoor ? 1e4 : 100;
     fog.far = indoor ? 2e4 : this.night > 0.5 ? 520 : 700;
     this.dome.visible = !indoor;
+    this.lastAlt = alt;
     return { alt, night: this.night };
+  }
+  lastAlt = 0;
+
+  /** Umgebungs-Map aus dem aktuellen Himmel; nur neu berechnen, wenn sich der Sonnenstand merklich ändert. */
+  updateEnv(renderer: THREE.WebGLRenderer, indoor: boolean) {
+    const key = indoor ? 1e4 : Math.round(this.lastAlt * 0.5);
+    if (key === this.envKey) return;
+    this.envKey = key;
+    if (!this.pmrem) this.pmrem = new THREE.PMREMGenerator(renderer);
+    (this.envBuildings.material as THREE.MeshBasicMaterial).color.set(0x7a736a).multiplyScalar(0.12 + 0.88 * (1 - this.night));
+    const rt = this.pmrem.fromScene(this.envScene, 0.02, 0.1, 1000);
+    this.scene.environment = indoor ? null : rt.texture;
+    this.envRT?.dispose();
+    this.envRT = rt;
   }
 }

@@ -4,3 +4,7 @@ data/raw/sb/
 node_modules/
 dist/
 __pycache__/
+data/raw/lod2/
+data/raw/bdom/
+data/raw/dgm/
+data/raw/dop/

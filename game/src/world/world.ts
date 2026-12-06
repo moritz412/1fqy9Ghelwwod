@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Collision } from './collision';
 import * as T from './textures';
+import { buildLod2, buildRail, loadBin, orthoGround, type Lod2Meta, type RailMeta } from './lod2';
 
 export interface WorldData {
   meta: { area: [number, number, number, number]; counts: Record<string, number>; sources: string[] };
@@ -11,20 +12,26 @@ export interface WorldData {
   lines: { marks: number[][]; curbs: number[][]; benches: number[][] };
   points: Record<string, number[][]>;
   streets: { segments: Segment[]; nodes: Record<string, [number, number, number]>; peds: number[][] };
+  lod2?: Lod2Meta; rail?: RailMeta; lod2Bin?: ArrayBuffer; railBin?: ArrayBuffer;
 }
 export interface Segment { id: number; n: string; c: string; d: string; a: string; b: string; w: [number, number]; p: number[] }
 
 export async function loadWorld(onProgress: (f: number, label: string) => void): Promise<WorldData> {
-  const files = ['meta', 'ground', 'buildings', 'lines', 'points', 'streets'] as const;
+  const files = ['meta', 'ground', 'buildings', 'lines', 'points', 'streets', 'lod2', 'rail'] as const;
+  const bins = [['lod2Bin', 'lod2.bin'], ['railBin', 'rail.bin']] as const;
   const out: any = {};
   let done = 0;
-  await Promise.all(files.map(async f => {
-    const r = await fetch(`world/${f}.json`);
-    if (!r.ok) throw new Error(`world/${f}.json: ${r.status}`);
-    out[f] = await r.json();
-    done++;
-    onProgress(done / files.length, f);
-  }));
+  const total = files.length + bins.length;
+  await Promise.all([
+    ...files.map(async f => {
+      const r = await fetch(`world/${f}.json`);
+      if (!r.ok) throw new Error(`world/${f}.json: ${r.status}`);
+      out[f] = await r.json();
+      done++;
+      onProgress(done / total, f);
+    }),
+    ...bins.map(async ([k, f]) => { out[k] = await loadBin(`world/${f}`); done++; onProgress(done / total, f); }),
+  ]);
   return out as WorldData;
 }
 
@@ -181,8 +188,13 @@ export function buildWorld(data: WorldData, quality: 'low' | 'high'): Built {
   const nightMaterials: Built['nightMaterials'] = [];
 
   // ------------------------------------------------------------ Grundfläche (Hinterhöfe, Lücken)
-  const base = new THREE.Mesh(new THREE.PlaneGeometry(area[2] - area[0] + 600, area[3] - area[1] + 600), new THREE.MeshStandardMaterial({ color: 0x55524c, roughness: 1, map: T.cobbles('#6a665f') }));
-  (base.material as THREE.MeshStandardMaterial).map!.repeat.set(300, 120);
+  const aniso = quality === 'high' ? 8 : 4;
+  const outer = new THREE.Mesh(new THREE.PlaneGeometry(area[2] - area[0] + 1200, area[3] - area[1] + 1200), new THREE.MeshStandardMaterial({ color: 0x55524c, roughness: 1 }));
+  outer.rotation.x = -Math.PI / 2;
+  outer.position.set((area[0] + area[2]) / 2, -0.05, (area[1] + area[3]) / 2);
+  group.add(outer);
+  // Höfe, Freiflächen, Gleisvorfeld: echtes Luftbild (TrueDOP 2024) unter den Straßenebenen
+  const base = new THREE.Mesh(new THREE.PlaneGeometry(area[2] - area[0], area[3] - area[1]), new THREE.MeshStandardMaterial({ map: orthoGround(aniso), roughness: 1 }));
   base.rotation.x = -Math.PI / 2;
   base.position.set((area[0] + area[2]) / 2, -0.02, (area[1] + area[3]) / 2);
   base.receiveShadow = true;
@@ -235,7 +247,11 @@ export function buildWorld(data: WorldData, quality: 'low' | 'high'): Built {
   for (const k of Object.keys(grounds)) groundB[k] = new ChunkedBuilder();
   const roofB = new ChunkedBuilder();
   const GF = 4.2;
-  for (const b of data.buildings) {
+  if (data.lod2 && data.lod2Bin) {
+    for (const b of data.buildings) b.r.forEach(ring => collision.addRing(ring));
+    buildLod2(group, data.lod2, data.lod2Bin, data.buildings, quality, aniso);
+    if (data.rail && data.railBin) buildRail(group, data.rail, data.railBin, collision, aniso);
+  } else for (const b of data.buildings) {
     const h0 = hash(b.a + b.r[0][0] + ',' + b.r[0][1]);
     const color = new THREE.Color(FACADE_COLORS[h0 % FACADE_COLORS.length]);
     let up: keyof typeof sets;
@@ -297,7 +313,7 @@ export function buildWorld(data: WorldData, quality: 'low' | 'high'): Built {
   const P = data.points;
 
   // Bäume
-  const GENUS_COL = [0x6b9a45, 0x62903f, 0x7da653, 0x5c8a3c, 0x6a8f45, 0x8aab58, 0x90b062, 0x6e9548, 0x7c9c4c, 0x70964a];
+  const GENUS_COL = [0x5d8a3a, 0x557f36, 0x6c9645, 0x4f7a33, 0x5f8239, 0x789a4b, 0x7f9f55, 0x60873e, 0x6d8c42, 0x628a40];
   const trunks: any[] = [], crowns: any[] = [];
   for (const t of P.trees) {
     const x = t[0] * S, z = t[1] * S, h = t[2] * S, c = t[3] * S;
@@ -309,13 +325,25 @@ export function buildWorld(data: WorldData, quality: 'low' | 'high'): Built {
   }
   const trunkGeo = new THREE.CylinderGeometry(0.12, 0.18, 1, 6); trunkGeo.translate(0, 0.5, 0);
   instChunked(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x4a3c30, roughness: 1 }), trunks, quality === 'high');
-  // Krone aus drei Blättermassen (wirkt lockerer als eine einzelne Kugel)
-  const crownGeo = mergeGeometries([
-    new THREE.IcosahedronGeometry(0.78, 0).translate(0, 0.12, 0),
-    new THREE.IcosahedronGeometry(0.62, 0).rotateY(0.7).translate(0.42, -0.18, 0.2),
-    new THREE.IcosahedronGeometry(0.6, 0).rotateY(1.9).translate(-0.38, -0.12, -0.25),
-  ])!;
-  instChunked(crownGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true }), crowns, quality === 'high');
+  // Krone: dunkler Kern (Volumen) und gekreuzte Blattbüschel mit Alphatest; Normalen kugelförmig für weiches Licht
+  const crownGeo = (() => {
+    const parts: THREE.BufferGeometry[] = [];
+    const rr = (i: number) => ((Math.sin(i * 91.7) * 43758.5453) % 1 + 1) % 1;
+    for (let i = 0; i < 20; i++) {
+      const q = new THREE.PlaneGeometry(1.2, 1.2);
+      const th = rr(i) * Math.PI * 2, ph = Math.acos(2 * rr(i + 30) - 1);
+      const cx = Math.sin(ph) * Math.cos(th) * 0.55, cy = Math.cos(ph) * 0.42, cz = Math.sin(ph) * Math.sin(th) * 0.55;
+      q.rotateX(rr(i + 7) * Math.PI); q.rotateY(rr(i + 13) * Math.PI); q.rotateZ(rr(i + 19) * Math.PI);
+      q.translate(cx, cy, cz);
+      parts.push(q);
+    }
+    const g = mergeGeometries(parts.map(p => p.index ? p.toNonIndexed() : p))!;
+    const p = g.getAttribute('position'), n = g.getAttribute('normal');
+    for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3(p.getX(i), p.getY(i) + 0.15, p.getZ(i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
+    return g;
+  })();
+  const leafTex = T.leaves();
+  instChunked(crownGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, map: leafTex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 }), crowns, quality === 'high');
 
   // Laternen (regelbasiert erzeugt, siehe Pipeline)
   const lampPoles: any[] = [], lampHeads: any[] = [], glows: any[] = [];
