@@ -1,0 +1,6 @@
+# Rohdaten (rund 40 MB, jederzeit neu abrufbar, siehe docs/07)
+data/raw/*.geojson
+data/raw/sb/
+node_modules/
+dist/
+__pycache__/

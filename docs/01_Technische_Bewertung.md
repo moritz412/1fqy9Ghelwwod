@@ -1,5 +1,7 @@
 # B. Technische Bewertung und Engine-Empfehlung
 
+> **Überholt (06.12.2026):** Die Projektleitung hat entschieden: Webspiel für das iPad, freie Engine-Wahl. Umgesetzt mit three.js, siehe `07_Umsetzungsstand.md`.
+
 Status: IMPLEMENTIERT · **Entscheidung offen** (siehe `06_Offene_Entscheidungen.md`)
 
 ## 1. Bewertungskriterien

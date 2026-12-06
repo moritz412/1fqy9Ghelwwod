@@ -1,5 +1,7 @@
 # Offene Entscheidungen vor Stufe 0
 
+> **Überholt (06.12.2026):** Die Projektleitung hat entschieden: Webspiel für das iPad, freie Engine-Wahl. Umgesetzt mit three.js, siehe `07_Umsetzungsstand.md`.
+
 Diese Punkte entscheidet die Projektleitung. Ohne sie beginnt keine Implementierung.
 
 | # | Entscheidung | Empfehlung | Warum es wichtig ist |

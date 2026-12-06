@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Project Berlin</title>
+<style>
+/*
+VOICE: ein Spiel, kein Dokument: ruhig, urban, nachts warm.
+IDEA: Berliner Straßenschilder und BVG-Gelb als Oberflächensprache, Emaille-Hausnummer als Titelobjekt.
+PICTURE: die 3D-Stadt selbst; UI bleibt am Rand.
+COLOUR and TYPE: Nachtblau #0f1622, Emaille-Blau #1450a0, BVG-Gelb #f2c200, Papierweiß; Archivo.
+LAYOUT: HUD oben links, Ziel oben Mitte, Telefon oben rechts, Bedienung unten an den Daumen.
+*/
+:root{color-scheme:dark;--ink:#f4f1ea;--night:#0f1622;--panel:rgba(15,22,34,.86);--blue:#1450a0;--yellow:#f2c200;--line:rgba(255,255,255,.14);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);font:16px/1.45 'Archivo',system-ui,-apple-system,Helvetica,Arial,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none;overscroll-behavior:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
+.hidden{display:none!important}
+.panel{background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:14px}
+
+/* Laden / Titel */
+#title{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(120% 90% at 70% 20%,#1d2b44 0%,#0f1622 55%,#070a10 100%);z-index:50;padding:calc(24px + var(--st)) calc(20px + var(--sr)) calc(24px + var(--sb)) calc(20px + var(--sl))}
+.tcard{width:min(560px,100%);display:grid;gap:22px;justify-items:start}
+.plate{background:var(--blue);color:#fff;border:4px solid #fff;outline:3px solid var(--blue);border-radius:10px;padding:10px 22px 12px;box-shadow:0 14px 40px rgba(0,0,0,.5)}
+.plate small{display:block;font-size:15px;opacity:.9;letter-spacing:.02em}
+.plate b{display:block;font-size:clamp(40px,8vw,64px);line-height:1.02;font-weight:800}
+.tsub{font-size:17px;max-width:46ch;color:#c9d2de;margin:0}
+.tbtns{display:flex;flex-wrap:wrap;gap:12px}
+.big{min-height:52px;padding:0 24px;border-radius:12px;font-weight:700;font-size:17px}
+.primary{background:var(--yellow);color:#151515}
+.ghost{background:rgba(255,255,255,.08);border:1px solid var(--line)}
+.big:disabled{opacity:.45}
+#progress{width:min(420px,100%);height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
+#progress i{display:block;height:100%;width:0;background:var(--yellow);transition:width .2s}
+#loadtext{font-size:14px;color:#9fb0c4;min-height:20px}
+.credits{font-size:13px;color:#8796a8;max-width:60ch;margin:0}
+
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+#info{position:absolute;left:calc(12px + var(--sl));top:calc(12px + var(--st));padding:10px 14px;display:grid;gap:2px;pointer-events:none;min-width:210px}
+#clock{font-size:28px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+#date{font-size:13px;color:#b8c3d1}
+#street{margin-top:6px;display:inline-block;justify-self:start;background:#f7f7f2;color:#111;font-weight:700;font-size:14px;padding:2px 10px;border:2px solid #111;border-radius:3px}
+#street:empty{display:none}
+#money{font-size:15px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.vit{display:flex;gap:8px;margin-top:6px}
+.vit div{flex:1;font-size:11px;color:#b8c3d1}
+.vit span{display:block;height:4px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden;margin-top:2px}
+.vit span i{display:block;height:100%;background:#7fd18b}
+#objective{position:absolute;top:calc(12px + var(--st));left:50%;transform:translateX(-50%);max-width:min(46vw,460px);padding:8px 14px;font-size:14px;text-align:center}
+#objective b{color:var(--yellow);display:block;font-size:12px}
+#phonebtn{position:absolute;right:calc(14px + var(--sr));top:calc(12px + var(--st));width:56px;height:56px;border-radius:16px;pointer-events:auto;display:grid;place-items:center}
+#phonebtn svg{width:26px;height:26px}
+#toast{position:absolute;left:50%;top:calc(92px + var(--st));transform:translateX(-50%);padding:10px 16px;font-size:15px;max-width:min(80vw,520px);text-align:center;transition:opacity .3s;opacity:0}
+#toast.show{opacity:1}
+#bubble{position:absolute;padding:8px 12px;font-size:14px;max-width:240px;transform:translate(-50%,-100%);border-radius:12px;background:#f7f7f2;color:#111;font-weight:600;opacity:0;transition:opacity .25s}
+#bubble.show{opacity:1}
+
+/* Touch-Bedienung */
+#controls{position:fixed;right:calc(16px + var(--sr));bottom:calc(18px + var(--sb));display:grid;grid-template-columns:auto auto;gap:12px;z-index:11;align-items:end}
+.cbtn{width:74px;height:74px;border-radius:50%;background:rgba(15,22,34,.6);border:2px solid rgba(255,255,255,.35);font-weight:800;font-size:13px;display:grid;place-items:center;text-align:center;line-height:1.1}
+.cbtn.on{background:var(--yellow);color:#111;border-color:var(--yellow)}
+#btn-action{width:auto;min-width:96px;height:58px;border-radius:29px;padding:0 18px;background:var(--yellow);color:#111;border:0;grid-column:1 / span 2;justify-self:end;font-size:16px}
+#btn-action.hidden{display:none}
+#stick{position:fixed;width:120px;height:120px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(15,22,34,.25);display:none;z-index:12;pointer-events:none}
+#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.7)}
+#hint{position:fixed;left:calc(16px + var(--sl));bottom:calc(16px + var(--sb));font-size:13px;color:rgba(255,255,255,.7);z-index:11;max-width:40vw}
+
+/* Dialog */
+#dialog{position:fixed;left:50%;bottom:calc(16px + var(--sb));transform:translateX(-50%);width:min(760px,calc(100% - 24px - var(--sl) - var(--sr)));padding:16px 18px;z-index:20;display:grid;gap:10px}
+#dname{font-weight:800;color:var(--yellow);font-size:15px}
+#dtext{font-size:18px;line-height:1.45}
+#dchoices{display:grid;gap:8px}
+#dchoices button{min-height:48px;text-align:left;padding:10px 14px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid var(--line);font-size:16px}
+#dchoices button:disabled{opacity:.45}
+#dchoices button small{display:block;font-size:12px;color:#c9a65a}
+#dchoices .num{color:var(--yellow);font-weight:800;margin-right:8px}
+
+/* Laden */
+#shop{position:fixed;inset:0;display:grid;place-items:center;z-index:25;background:rgba(0,0,0,.35);padding:16px}
+.shopcard{width:min(520px,100%);max-height:calc(100% - 20px);overflow:auto;padding:18px;display:grid;gap:10px}
+.shopcard h2{margin:0;font-size:22px}
+.row{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.row .ic{font-size:24px;width:32px;text-align:center}
+.row .nm{flex:1}
+.row .nm small{display:block;color:#9fb0c4;font-size:13px}
+.row .pr{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700}
+.sbtn{min-height:44px;min-width:44px;padding:0 14px;border-radius:10px;background:var(--yellow);color:#111;font-weight:800}
+.sbtn:disabled{background:#555;color:#999}
+.sbtn.alt{background:rgba(255,255,255,.1);color:var(--ink);border:1px solid var(--line)}
+
+/* Telefon */
+#phone{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(0,0,0,.45);padding:calc(10px + var(--st)) 10px calc(10px + var(--sb))}
+.device{width:min(440px,100%);height:min(820px,100%);background:#0b0f16;border:10px solid #1b1f26;border-radius:38px;display:grid;grid-template-rows:auto 1fr auto;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.pbar{display:flex;justify-content:space-between;align-items:center;padding:12px 18px 6px;font-size:13px;font-weight:700}
+.pbody{overflow:auto;padding:4px 14px 14px;position:relative}
+.ptabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 10px 12px;border-top:1px solid var(--line)}
+.ptabs button{min-height:52px;border-radius:12px;font-size:12px;font-weight:700;display:grid;place-items:center;gap:2px;color:#b8c3d1}
+.ptabs button.on{background:rgba(255,255,255,.08);color:#fff}
+.ptabs svg{width:22px;height:22px}
+.apph{font-size:22px;font-weight:800;margin:6px 0 10px}
+#mapwrap{position:relative;height:calc(100% - 52px);min-height:360px;border-radius:14px;overflow:hidden;background:#ded9cf;touch-action:none}
+#mapc{position:absolute;inset:0;width:100%;height:100%}
+.mapz{position:absolute;right:8px;bottom:8px;display:grid;gap:6px}
+.mapz button{width:44px;height:44px;border-radius:10px;background:#fff;color:#111;font-weight:800;font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.card{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.card h3{margin:0 0 4px;font-size:16px}
+.card p{margin:0;color:#c9d2de;font-size:14px}
+.bar{height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--yellow)}
+.closebtn{min-height:44px;padding:0 14px;border-radius:10px;background:rgba(255,255,255,.1)}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{min-height:44px;padding:0 14px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid var(--line)}
+.seg button.on{background:var(--yellow);color:#111;border-color:var(--yellow);font-weight:800}
+.ledger{font-size:14px;font-variant-numeric:tabular-nums}
+.ledger div{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.neg{color:#ff9b8f}.pos{color:#9be0a5}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .35s;z-index:40}
+#fade.on{opacity:1}
+@media (max-width:700px){#objective{top:auto;bottom:calc(170px + var(--sb));max-width:80vw}#info{min-width:0}#hint{display:none}}
+@media (prefers-reduced-motion:reduce){#toast,#fade,#bubble{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="title">
+  <div class="tcard">
+    <div class="plate"><small>Kantstraße</small><b>103</b></div>
+    <h1 style="margin:0;font-size:clamp(32px,6vw,48px);line-height:1.05">Project Berlin</h1>
+    <p class="tsub">Charlottenburg, zwischen Stuttgarter Platz und Gedächtniskirche. Straßen, Gebäude, Bäume und Schilder stammen aus den amtlichen Geodaten Berlins.</p>
+    <div id="progress"><i></i></div>
+    <div id="loadtext">Lade Stadtdaten …</div>
+    <div class="tbtns">
+      <button id="b-continue" class="big primary hidden">Weiterspielen</button>
+      <button id="b-new" class="big primary" disabled>Neues Spiel</button>
+      <button id="b-quality" class="big ghost">Grafik: Hoch</button>
+    </div>
+    <p class="credits">Geodaten: Geoportal Berlin (ALKIS Gebäude, Straßenbefahrung, Detailnetz, Baumbestand), Datenlizenz Deutschland Zero 2.0. Alle Personen, Läden und Innenräume sind erfunden. Steuerung: links ziehen zum Gehen, rechts wischen für die Kamera. Am Computer: WASD, Maus ziehen, E, Leertaste, Shift, M.</p>
+  </div>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="info" class="panel">
+    <div id="clock">08:30</div>
+    <div id="date">Montag</div>
+    <div id="money">20,00 €</div>
+    <div id="street"></div>
+    <div class="vit"><div>Hunger<span><i id="v-hunger"></i></span></div><div>Durst<span><i id="v-thirst"></i></span></div><div>Energie<span><i id="v-energy"></i></span></div></div>
+  </div>
+  <div id="objective" class="panel"><b>Ziel</b><span id="objtext"></span></div>
+  <button id="phonebtn" class="panel" aria-label="Smartphone öffnen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></button>
+  <div id="toast" class="panel"></div>
+  <div id="bubble"></div>
+</div>
+<div id="controls" class="hidden">
+  <button id="btn-action" class="cbtn hidden">Aktion</button>
+  <button id="btn-sprint" class="cbtn">Rennen</button>
+  <button id="btn-jump" class="cbtn">Springen</button>
+</div>
+<div id="hint" class="hidden">Links ziehen: gehen · Rechts wischen: umsehen</div>
+<div id="stick"><div id="knob"></div></div>
+
+<div id="dialog" class="panel hidden"><div id="dname"></div><div id="dtext"></div><div id="dchoices"></div></div>
+<div id="shop" class="hidden"><div class="shopcard panel" id="shopcard"></div></div>
+<div id="phone" class="hidden"><div class="device">
+  <div class="pbar"><span id="ptime">08:30</span><span>Kant-Netz 5G</span><button class="closebtn" id="pclose">Schließen</button></div>
+  <div class="pbody" id="pbody"></div>
+  <div class="ptabs" id="ptabs"></div>
+</div></div>
+<div id="fade"></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

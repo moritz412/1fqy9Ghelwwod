@@ -7,17 +7,26 @@ Startpunkt: **Kantstraße 103, 10627 Berlin**. Erstes Zentrum: **Kurfürstendamm
 
 ## Projektstand
 
+Die Entscheidung ist umgesetzt: Gebaut wird als **Webspiel (TypeScript + three.js)**, spielbar im iPad-Safari. Details und den ehrlichen Funktionsstand enthält [`docs/07_Umsetzungsstand.md`](docs/07_Umsetzungsstand.md).
+
 | Bereich | Status |
 |---|---|
-| Bestandsaufnahme | GETESTET (Repository leer, siehe `docs/00`) |
-| Technische Bewertung und Engine-Empfehlung | IMPLEMENTIERT, **Entscheidung durch Projektleitung offen** |
-| Geografische Rekonstruktionsstrategie | IMPLEMENTIERT (Dokument), Datenimport NICHT BEGONNEN |
-| Spielarchitektur | IMPLEMENTIERT (Dokument) |
-| Roadmap Stufe 0–9 | IMPLEMENTIERT (Dokument) |
-| Vertical Slice (erster Prototyp) | definiert, NICHT BEGONNEN |
-| Code, Assets, Szenen | NICHT BEGONNEN |
+| Planung (docs/00–06) | IMPLEMENTIERT. Die Engine-Empfehlung Godot ist durch die Web-Entscheidung ersetzt |
+| Geodatenpipeline (Geoportal Berlin, dl-de/zero-2.0) | GETESTET |
+| Vertical Slice: Kantstraße 103 bis Ku'damm | IMPLEMENTIERT, auf echtem iPad noch NICHT getestet |
 
-Bisher gibt es nur Planungsdokumente. Spielbar ist noch nichts.
+### Starten
+
+```bash
+cd game
+npm install
+npm run dev        # Entwicklung
+npx vite build     # erzeugt game/dist (statisch, läuft in jedem Browser)
+npx vitest run     # Unit-Tests
+```
+
+Steuerung iPad: linke Bildschirmhälfte ziehen = gehen, rechte Hälfte wischen = umsehen. Dazu kommen die Tasten Aktion, Rennen und Springen; das Handy-Symbol öffnet Karte, Tasche, Aufgaben und Speichern.
+Steuerung Tastatur: WASD gehen, Maus ziehen = umsehen, E Aktion, Shift rennen, Leertaste springen, M Handy.
 
 ## Dokumentation
 
@@ -30,6 +39,7 @@ Bisher gibt es nur Planungsdokumente. Spielbar ist noch nichts.
 | [`docs/04_Roadmap.md`](docs/04_Roadmap.md) | E: Stufe 0 bis 9 mit Arbeitspaketen, Abnahmekriterien, Risiken, Tests |
 | [`docs/05_Vertical_Slice.md`](docs/05_Vertical_Slice.md) | F: Erster spielbarer Prototyp |
 | [`docs/06_Offene_Entscheidungen.md`](docs/06_Offene_Entscheidungen.md) | Entscheidungen, die vor Stufe 0 getroffen werden müssen |
+| [`docs/07_Umsetzungsstand.md`](docs/07_Umsetzungsstand.md) | Getroffene Entscheidungen, Datenquellen, Funktionsstand, bekannte Mängel |
 
 ## Statuswerte
 
