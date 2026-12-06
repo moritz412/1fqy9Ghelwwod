@@ -336,6 +336,107 @@ function nachkrieg(cornerRight: boolean, shops: [string, string, string][]) {
   };
 }
 
+/** Gründerzeit-Eckhaus Kaiser-Friedrich-Straße 54A / Stuttgarter Platz 13: cremefarbener Putz mit
+ *  Stuckgesimsen und Fensterverdachungen, zwei Erker ab dem 1. OG, schmiedeeiserne Balkone daneben,
+ *  im EG an der Ecke ein Restaurant (Name fiktiv) mit Markise und Außentischen. */
+function altbauEck(cornerRight: boolean, shops: [string, string, string][]) {
+  return (W: number, H: number): Facade => {
+    const GF = 4.6, FL = 3.55;
+    const N = Math.max(1, Math.min(5, Math.floor((H - GF - 1.2) / FL)));
+    const top = GF + N * FL;
+    const extras: Extra[] = [];
+    const ax = Math.max(4, Math.round(W / 2.9)), aw = W / ax;
+    // Erker über je 3 Achsen, nicht direkt an der Ecke
+    const bayAx = ax >= 9 ? [1, ax - 4] : [Math.floor((ax - 3) / 2)];
+    const bays: Bay[] = bayAx.map(a => ({ u0: a * aw + 0.15, u1: (a + 3) * aw - 0.15, y0: GF + 0.3, y1: top - 0.2, d: 0.85 }));
+    const inBay = (a: number) => bayAx.some(b => a >= b && a < b + 3);
+    const rU0 = cornerRight ? W - 2 * aw : 0, rU1 = cornerRight ? W : 2 * aw;
+    return {
+      W, H, extras, bays, plaster: 0xd9ccb0,
+      paint: p => {
+        rect(p, 0, 0, W, H, '#dccfb2');
+        noise(p, 0, GF, W, H - GF, 0.04, 2600);
+        // Hauptgesims und Attika
+        rect(p, 0, top, W, H - top, '#d2c4a6');
+        rect(p, 0, top, W, 0.45, '#e6dcc4'); rect(p, 0, top - 0.12, W, 0.12, '#a8997a');
+        for (let u = 0.3; u < W; u += 0.6) rect(p, u, top + 0.05, 0.25, 0.3, '#c8b996');
+        for (let f = 0; f < N; f++) {
+          const y = GF + f * FL;
+          // Stockwerksgesims (Brüstungsband)
+          rect(p, 0, y - 0.05, W, 0.22, f === 0 ? '#e3d8c0' : '#d6c9ab'); rect(p, 0, y - 0.08, W, 0.04, '#b0a283');
+          for (let a = 0; a < ax; a++) {
+            const cx = (a + 0.5) * aw, ww = 1.25, wh = f === 0 ? 2.35 : f === N - 1 ? 1.9 : 2.2;
+            // Verdachung: Dreiecksgiebel im 1. OG (Beletage), gerade sonst
+            if (f === 0) {
+              p.c.fillStyle = '#efe7d4'; p.c.beginPath();
+              p.c.moveTo((cx - ww / 2 - 0.2) * PX, (p.H - y - 0.7 - wh - 0.1) * PX);
+              p.c.lineTo((cx + ww / 2 + 0.2) * PX, (p.H - y - 0.7 - wh - 0.1) * PX);
+              p.c.lineTo(cx * PX, (p.H - y - 0.7 - wh - 0.55) * PX); p.c.closePath(); p.c.fill();
+              p.c.strokeStyle = '#a8997a'; p.c.lineWidth = 2; p.c.stroke();
+            } else rect(p, cx - ww / 2 - 0.15, y + 0.6 + wh + 0.08, ww + 0.3, 0.16, '#ebe2cc');
+            // Faschen um die Fenster
+            rect(p, cx - ww / 2 - 0.12, y + 0.48, ww + 0.24, wh + 0.2, '#e8dec8');
+            win(p, cx - ww / 2, y + 0.6, ww, wh, { key: a * 11 + f, sill: '#c9bb9a', frame: '#f2efe6' });
+            // Balkone (Ziergeländer) an der jeweils mittleren Achse zwischen den Erkern, ab 1. OG
+            if (!inBay(a) && a % 3 === 1 && f < N - 1) {
+              extras.push({ box: [cx - 1.0, y + 0.05, 2.0, 0.14, 0.75, 0], col: 0xcfc2a4 });
+              extras.push({ box: [cx - 1.0, y + 0.19, 2.0, 0.95, 0.03, 0.72], col: 0x2b2d2c, rail: true });
+            }
+          }
+          // Stuckfeld unter den Fenstern
+          for (let a = 0; a < ax; a++) rect(p, (a + 0.5) * aw - 0.5, y + 0.2, 1.0, 0.22, '#e3d8bf');
+        }
+        // Erdgeschoss: Rustika-Putz mit Fugen
+        rect(p, 0, 0, W, GF, '#cbbd9c');
+        for (let yy = 0.6; yy < GF - 0.3; yy += 0.45) rect(p, 0, yy, W, 0.04, '#a99a79');
+        rect(p, 0, GF - 0.35, W, 0.35, '#e0d4ba');
+        let si = 0;
+        for (let a = 0; a < ax; a++) {
+          const u = a * aw;
+          if (u + 0.1 >= rU0 && u + aw - 0.1 <= rU1) continue;
+          if (a === Math.floor(ax / 2)) {
+            // Hauseingang mit Rundbogen
+            arch(p, u + aw / 2 - 0.85, 0, 1.7, 3.5, '#4a3a2a', 0.6);
+            arch(p, u + aw / 2 - 0.7, 0, 1.4, 3.3, '#6b5236', 0.5);
+            rect(p, u + aw / 2 - 0.03, 0, 0.06, 2.6, '#3a2a1a');
+            continue;
+          }
+          const [name, bg, fg] = shops[si++ % shops.length];
+          shopfront(p, u + 0.25, 0.1, aw - 0.5, 3.0, '#5a4a3a', ['#e8d8b8', '#ffffff', '#b08850', '#7a4a3a'], a * 5 + 3);
+          sign(p, u + 0.25, 3.3, aw - 0.5, 0.55, bg, fg, name);
+        }
+        // Restaurant an der Ecke: dunkelgrüne Holzfront, goldene Schrift, warmes Licht
+        const rw = rU1 - rU0;
+        rect(p, rU0 + 0.2, 0.05, rw - 0.4, 3.9, '#1f3a2c', 0.5);
+        for (let k = 0; k < 3; k++) {
+          const px = rU0 + 0.5 + k * ((rw - 1.0) / 3), pw = (rw - 1.0) / 3 - 0.25;
+          rect(p, px, 0.75, pw, 2.4, '#2a2018', 0.12, '#c88a40');
+          // Tische / Lampen im Innenraum
+          for (let t = 0; t < 2; t++) { rect(p, px + 0.2 + t * pw * 0.5, 0.75, pw * 0.3, 0.7, '#5a3a22', 0.6, '#402810'); }
+          p.c.fillStyle = 'rgba(255,200,120,0.35)'; p.c.fillRect(px * PX, (p.H - 3.15) * PX, pw * PX, 0.5 * PX);
+          p.e.fillStyle = '#ffb060'; p.e.beginPath(); p.e.arc((px + pw / 2) * PX, (p.H - 2.85) * PX, 0.12 * PX, 0, 7); p.e.fill();
+          grad(p, px, 0.75, pw, 2.4, 'rgba(175,190,205,0.35)', 'rgba(60,66,72,0.1)');
+        }
+        sign(p, rU0 + 0.4, 3.35, rw - 0.8, 0.5, '#1f3a2c', '#e0b85a', 'Restaurant Ottilie', 'italic bold');
+        // Markise (rot-creme) und Außenbestuhlung
+        extras.push({ box: [rU0 + 0.3, 3.15, rw - 0.6, 0.06, 2.4, 0], col: 0x8e1f22, rough: 0.8 });
+        extras.push({ box: [rU0 + 0.3, 2.9, rw - 0.6, 0.25, 0.05, 2.38], col: 0xf0e6d0, rough: 0.8 });
+        for (let u = rU0 + 1.0; u < rU1 - 1.0; u += 1.8) {
+          extras.push({ box: [u, 0.72, 0.7, 0.04, 0.7, 1.2], col: 0xe8e4dc, rough: 0.5 });
+          extras.push({ box: [u + 0.32, 0, 0.06, 0.72, 0.06, 1.52], col: 0x2a2a2a, rough: 0.4 });
+          extras.push({ box: [u - 0.4, 0, 0.4, 0.45, 0.4, 1.35], col: 0x5a3a22, rough: 0.7 });
+          extras.push({ box: [u + 0.7, 0, 0.4, 0.45, 0.4, 1.35], col: 0x5a3a22, rough: 0.7 });
+        }
+      },
+    };
+  };
+}
+
+const ALT_SHOPS: [string, string, string][] = [
+  ['WEINHANDLUNG REBSTOCK', '#4a1a22', '#e8d6a8'], ['BUCHLADEN SEITENWEISE', '#22384a', '#f2ecdc'],
+  ['ANTIQUITÄTEN', '#2e2a24', '#d8c49a'], ['BLUMEN AM PLATZ', '#3f6b3a', '#ffffff'], ['OPTIK KLARSICHT', '#f2f2f0', '#1c2c4a'],
+];
+
 const NK_SHOPS: [string, string, string][] = [
   ['BÄCKEREI KORNHAUS', '#7a4a22', '#f6e7c8'], ['WÄSCHEREI PLATZ', '#2b5c8a', '#ffffff'], ['SPÄTI 24', '#151515', '#ffd23f'],
   ['APOTHEKE AM PLATZ', '#c0182a', '#ffffff'], ['IMBISS ÇINAR', '#e3a21a', '#2a1a0a'], ['SCHUH & SCHLÜSSEL', '#3c3c3c', '#e8e8e8'],
@@ -348,6 +449,8 @@ const DEFS: { addr: string; dir?: [number, number]; build: (W: number, H: number
   { addr: 'Kantstraße 104', build: haus104 },
   { addr: 'Kaiser-Friedrich-Straße 56, 57; Kantstraße 101; Stuttgarter Platz 10, 11', dir: [-1, 0], build: nachkrieg(true, NK_SHOPS) },
   { addr: 'Kaiser-Friedrich-Straße 56, 57; Kantstraße 101; Stuttgarter Platz 10, 11', dir: [0, 1], build: nachkrieg(false, NK_SHOPS.slice(3)) },
+  { addr: 'Kaiser-Friedrich-Straße 54A; Stuttgarter Platz 13', dir: [0, 1], build: altbauEck(true, ALT_SHOPS) },
+  { addr: 'Kaiser-Friedrich-Straße 54A; Stuttgarter Platz 13', dir: [1, 0], build: altbauEck(false, ALT_SHOPS.slice(2)) },
 ];
 
 /** Straßenseitige Kante eines Grundrisses (Dezimeter-Ring): die längste nach außen zur Straße (-z) zeigende Kante. */
