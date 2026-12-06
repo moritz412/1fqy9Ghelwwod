@@ -109,8 +109,8 @@ interface Facade { W: number; H: number; paint: (p: Painter) => void; extras: Ex
 /** Kantstraße 103: hellgrauer Putz, zwei Achsen mit Loggien und Balkonplatten, Läden im Erdgeschoss. */
 function haus103(W: number, H: number): Facade {
   const GF = 4.3, FL = 3.3, N = 5;
-  const loggias = [2.7, 8.9 + 1.0];
-  const pairs = [5.6, 13.2];
+  const loggias = [2.4, 9.4];
+  const pairs = [5.8, 12.5, 15.4];
   const extras: Extra[] = [];
   return {
     W, H, extras,
@@ -118,7 +118,7 @@ function haus103(W: number, H: number): Facade {
       rect(p, 0, 0, W, H, '#b3b5b6');
       noise(p, 0, GF, W, H - GF, 0.035);
       // leicht vortretender Mittelteil (Risalit) und Gesimse
-      rect(p, 7.4, GF, 5.2, H - GF - 0.9, '#bbbdbe');
+      rect(p, 11.0, GF, 6.0, H - GF - 0.9, '#bbbdbe');
       for (let f = 0; f <= N; f++) rect(p, 0, GF + f * FL - 0.12, W, 0.12, f === 0 ? '#9ea0a2' : '#a9abac');
       rect(p, 0, H - 1.2, W, 0.35, '#c6c7c7'); rect(p, 0, H - 0.85, W, 0.85, '#a5a7a8');
       for (let f = 0; f < N; f++) {
@@ -130,13 +130,14 @@ function haus103(W: number, H: number): Facade {
           win(p, lx - 1.05, y + 0.25, 0.9, 2.3, { key: f * 10 + lx, cross: false });
           win(p, lx + 0.15, y + 1.0, 0.9, 1.5, { key: f * 10 + lx + 1 });
           extras.push({ box: [lx - 1.45, y + 0.02, 2.9, 0.16, 0.85, 0], col: 0x9c9ea0 });
-          extras.push({ box: [lx - 1.45, y + 0.18, 2.9, 0.95, 0.04, 0.83], col: 0x3a3d40, rail: true });
+          // massive Betonbrüstung (wie auf den Fotos), darauf Blumenkästen
+          extras.push({ box: [lx - 1.45, y + 0.18, 2.9, 0.9, 0.12, 0.79], col: 0xa4a6a7 });
+          if (hsh(f, lx) > 0.35) extras.push({ box: [lx - 1.1, y + 1.08, 2.2, 0.28, 0.22, 0.72], col: hsh(lx, f) > 0.5 ? 0x4c7a36 : 0x6b8a3e });
         }
         for (const px of pairs) {
           win(p, px - 1.25, y + 0.95, 1.15, 1.75, { key: f * 7 + px, sill: '#9c9ea0' });
           win(p, px + 0.1, y + 0.95, 1.15, 1.75, { key: f * 7 + px + 0.5, sill: '#9c9ea0' });
         }
-        win(p, 16.0, y + 0.95, 0.75, 1.75, { key: f * 3 + 99, sill: '#9c9ea0', cross: false });
       }
       // Dachgeschoss: kleine Gauben-Fenster im Attikabereich
       for (const x of [3.2, 6.0, 10.0, 13.0]) win(p, x, H - 0.75, 0.9, 0.6, { key: x * 13, cross: false });
