@@ -10,6 +10,7 @@ import { HumanRenderer, randomLook, type Look, type Pose } from './world/humans'
 import { buildApartment, buildKiosk, buildStairwell, type Interior } from './world/interiors';
 import { label } from './world/textures';
 import { facadeUniforms } from './world/lod2';
+import { Trains } from './world/trains';
 import { Traffic } from './sim/traffic';
 import { Pedestrians, pedDensity } from './sim/peds';
 import { Sky, dayOfYear } from './sim/sky';
@@ -46,6 +47,7 @@ class Game {
   peds!: Pedestrians;
   humans!: HumanRenderer;
   interiors: Record<string, Interior> = {};
+  trains!: Trains;
   input: Input;
   sound = new Sound();
   ui!: UI;
@@ -107,6 +109,8 @@ class Game {
     const high = settings.quality === 'high';
     this.world = buildWorld(this.data, settings.quality);
     this.outsideGroup.add(this.world.group);
+    this.trains = new Trains((this.data as any).station?.tracks ?? [], (this.data as any).station?.canopies ?? []);
+    this.outsideGroup.add(this.trains.group);
     this.scene.add(this.outsideGroup, this.dynamicGroup);
     this.sky = new Sky(this.scene, true, high ? 2048 : 1024);
     this.traffic = new Traffic(this.data.streets.segments, this.data.streets.nodes, high ? 60 : 36, this.outsideGroup, high);
@@ -590,6 +594,7 @@ class Game {
     const hour = st.hour;
     const dens = pedDensity(hour, st.weekday);
     if (outside) {
+      this.trains.update(paused ? 0 : dt);
       const honk = this.traffic.update(paused ? 0 : dt, this.pos.x, this.pos.z, Math.max(0.25, dens), this.world.signals);
       if (honk) this.sound.honk();
       const bumped = this.peds.update(paused ? 0 : dt, this.pos.x, this.pos.z, dens, true);

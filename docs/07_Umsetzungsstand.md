@@ -39,7 +39,11 @@ Neu erzeugen: `python3 tools/geopipeline/build_world.py`. Die Rohdaten in `data/
 | Weltgeometrie aus Geodaten (Straßen, Gehwege, Gebäude, Bäume, Stadtmöbel) | GETESTET | Sichtprüfung per Screenshot an Kantstraße, Savignyplatz und Ku'damm |
 | Gebäudekörper | GETESTET | echte LoD2-Geometrie mit Dachformen. Dächer zeigen das echte Luftbild |
 | Fassaden | IMPLEMENTIERT | Shader: Fenster, Gesimse, Stuck, Läden, nachts Licht. Raster und Geschosshöhe folgen der echten Gebäudehöhe und ALKIS-Geschosszahl; Altbau/Nachkrieg wird aus der Geschosshöhe abgeleitet. Die Fassaden sind **keine Fotos** der echten Häuser; dafür gibt es keine offenen Daten |
-| Stadtbahn: Viadukt, Brücken, S-Bahnhof Charlottenburg | IMPLEMENTIERT | Höhe aus bDOM/DGM1, Klinkerbögen und Stahlbrücken vereinfacht, Gleise nur als Luftbild (keine 3D-Schienen, keine Züge) |
+| Stadtbahn: Viadukt, Brücken, S-Bahnhof Charlottenburg | IMPLEMENTIERT | Höhe aus bDOM/DGM1; Gleise als Luftbild mit 0,2 m/Pixel (keine 3D-Schienen); Betonbrücken in Charlottenburg mit Lampen, sonst Stahlbrücken |
+| Bahnsteige und Bahnsteigdächer | IMPLEMENTIERT | Lage und Dachhöhe aus bDOM erkannt (5 Dächer: Charlottenburg, Savignyplatz, Zoo); Form vereinfacht, keine Treppen, nicht begehbar |
+| Empfangsgebäude Bahnhof Charlottenburg | IMPLEMENTIERT | Grundriss ALKIS, Fassade nach Fotos des Spielers nachgezeichnet (Klinker, Vordach, Uhr, Turm mit Schriftzug); Läden fiktiv; Turmmaße geschätzt |
+| Fassaden Kantstraße 102–104 | IMPLEMENTIERT | Nach Fotos des Spielers nachgezeichnet (keine Fotos als Textur), Balkone/Erker als 3D; Ladennamen fiktiv. Übrige Häuser weiter prozedural |
+| S-Bahn-Züge | IMPLEMENTIERT | 4 Züge à 6 Wagen auf zwei aus Trasse und Bahnsteigen abgeleiteten Gleisen, Halt an den Bahnsteigen; Gleislage angenähert, nicht vermessen |
 | Spielerfigur, Gehen/Rennen/Springen, Kollision, Kamera | GETESTET | Touch-Joystick und Tastatur |
 | Innenräume: Wohnung, Treppenhaus, Kantkiosk (fiktiv) | GETESTET | |
 | Tageszeit, Sonnenstand für Berlin, Nacht mit Fenster- und Laternenlicht | GETESTET | 1 echte Sekunde = 0,5 Spielminuten |
@@ -56,8 +60,8 @@ Neu erzeugen: `python3 tools/geopipeline/build_world.py`. Die Rohdaten in `data/
 
 ## Bekannte Mängel
 
-- Fassaden sind prozedural, nicht fotografisch. Brandwände bekommen fälschlich Fenster.
-- Bahnsteige, Bahnsteigdächer und Treppen der Bahnhöfe fehlen noch; Bahnhofshallen stammen aus LoD2.
+- Fassaden sind prozedural, nicht fotografisch (außer Kantstraße 102–104 und Bahnhof Charlottenburg, nach Fotos nachgezeichnet).
+- Treppen zu den Bahnsteigen fehlen, Bahnsteige sind nicht begehbar. Fern- und Regionalzüge fehlen. Weitere Bahnhofsdetails (gelber Kiosk, Unterführung Lewishamstraße mit Läden) nur grob.
 - Türen sitzen an den amtlichen Eingangspunkten, aber nicht immer an der optisch passenden Stelle der Fassade.
 - Passanten weichen Hindernissen nur einfach aus.
 - Auf dem iPad startet das Spiel mit der Qualitätsstufe „Niedrig“. Umstellen geht im Handy unter Einstellungen; die Änderung wirkt beim nächsten Start.

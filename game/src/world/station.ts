@@ -4,7 +4,7 @@ import { facadeUniforms } from './lod2';
 
 export interface StationMeta {
   canopies: { c: [number, number]; d: [number, number]; L: number; W: number; roof: number; deck: number }[];
-  hi: [number, number][]; hiSize: number; hiMargin: number;
+  hi: [number, number][]; hiSize: number; hiMargin: number; tracks?: number[][];
 }
 
 function stationName(x: number) {

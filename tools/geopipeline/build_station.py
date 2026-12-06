@@ -72,6 +72,85 @@ def robust_deck(F):
     return np.pad(out, ((0, F.shape[0] - h), (0, F.shape[1] - w)), mode="edge")
 
 
+def sbahn_tracks(rail, rm, ee, nn, hgt, canopies):
+    """Zwei S-Bahn-Gleise als Polylinien: Mittellinie der Bahntrasse (Medialachse), seitlich so versetzt,
+    dass die Gleise an den Bahnsteigkanten der erkannten Bahnsteige vorbeiführen."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    # Medialachse auf 2-m-Raster
+    m = rm[::2, ::2]
+    # Straßenbrücken unterbrechen die Bahnflächen: Lücken bis ~40 m schließen
+    m = ndimage.binary_closing(np.pad(m, 12), iterations=10)[12:-12, 12:-12]
+    E, N = ee[::2], nn[::2]
+    D = ndimage.distance_transform_edt(m)
+    Ds = ndimage.gaussian_filter(D, 1.5)
+    ridge = m & (Ds >= ndimage.maximum_filter(Ds, size=5) - 0.6) & (D > 1.5)
+    ys, xs = np.nonzero(ridge)
+    idx = -np.ones(m.shape, int); idx[ys, xs] = np.arange(len(xs))
+    rows, cols, w = [], [], []
+    for dy in range(-12, 13):
+        for dx in range(-12, 13):
+            if dx == 0 and dy == 0:
+                continue
+            y2, x2 = ys + dy, xs + dx
+            ok = (y2 >= 0) & (y2 < m.shape[0]) & (x2 >= 0) & (x2 < m.shape[1])
+            j = np.full(len(xs), -1); j[ok] = idx[y2[ok], x2[ok]]
+            sel = j >= 0
+            rows += list(np.nonzero(sel)[0]); cols += list(j[sel]); w += [np.hypot(dx, dy) ** 1.5] * int(sel.sum())
+    G = coo_matrix((w, (rows, cols)), shape=(len(xs), len(xs))).tocsr()
+    # längster Weg: von westlichstem Punkt aus weitesten Punkt suchen, dann zurück
+    from scipy.sparse.csgraph import connected_components
+    _, lab = connected_components(G, directed=False)
+    big = np.argmax(np.bincount(lab))
+    cand = np.nonzero(lab == big)[0]
+    d0 = dijkstra(G, indices=int(cand[0]))
+    d0[np.isinf(d0)] = -1
+    a = int(np.argmax(d0))
+    da, pred = dijkstra(G, indices=a, return_predecessors=True)
+    da[np.isinf(da)] = -1
+    b = int(np.argmax(da))
+    print("Medialachse: Punkte", len(xs), "Komponente", len(cand), "Länge", round(float(da[b]) * 2))
+    path = [b]
+    while path[-1] != a and pred[path[-1]] >= 0:
+        path.append(pred[path[-1]])
+    P = np.c_[E[xs[path]] - ANCHOR_E, -(N[ys[path]] - ANCHOR_N)][::-1]
+    # glätten und gleichmäßig abtasten (4 m)
+    for _ in range(3):
+        P = np.r_[P[:1], (P[:-2] + 2 * P[1:-1] + P[2:]) / 4, P[-1:]]
+    P = ndimage.gaussian_filter1d(P, 6, axis=0, mode="nearest")
+    seg = np.linalg.norm(np.diff(P, axis=0), axis=1); s = np.r_[0, np.cumsum(seg)]
+    S = np.arange(0, s[-1], 4.0)
+    C = np.c_[np.interp(S, s, P[:, 0]), np.interp(S, s, P[:, 1])]
+    T = np.gradient(C, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]
+    Nrm = np.c_[-T[:, 1], T[:, 0]]
+    # Versatz der Bahnsteigmitte gegenüber der Mittellinie an jedem Bahnhof (je Bahnhof das längste Dach)
+    stations = {}
+    for c in canopies:
+        k = round(c["c"][0] / 500)
+        if k not in stations or c["L"] > stations[k]["L"]:
+            stations[k] = c
+    keys, offs = [], []
+    for c in stations.values():
+        i = int(np.argmin(np.linalg.norm(C - np.array(c["c"]), axis=1)))
+        keys.append(S[i]); offs.append(float(np.dot(np.array(c["c"]) - C[i], Nrm[i])))
+        c["pw"] = min(c["W"], 10)
+    order = np.argsort(keys); keys = np.array(keys)[order]; offs = np.array(offs)[order]
+    pw = np.array([c["pw"] for c in stations.values()])[order]
+    off = np.interp(S, keys, offs) if len(keys) else np.zeros_like(S)
+    half = np.interp(S, keys, pw / 2 + 1.75) if len(keys) else np.full_like(S, 6.0)
+    # Höhe: Gleisbett (wie Viadukt-Oberseite), geglättet
+    hg = ndimage.gaussian_filter(np.where(rm, hgt, 0), 3) / np.maximum(ndimage.gaussian_filter(rm.astype(float), 3), 1e-3)
+    out = []
+    for side in (-1, 1):
+        Q = C + Nrm * (off + side * half)[:, None]
+        ci = np.clip(((Q[:, 0] + ANCHOR_E) - ee[0]).astype(int), 0, len(ee) - 1)
+        ri = np.clip(((ANCHOR_N - Q[:, 1]) - nn[0]).astype(int), 0, len(nn) - 1)
+        y = ndimage.gaussian_filter1d(np.clip(hg[ri, ci], 0.2, 9.0), 3)
+        out.append([round(float(v), 2) for v in np.c_[Q[:, 0], y, Q[:, 1]].ravel()])
+    print("S-Bahn-Gleise: Länge", round(float(S[-1])), "m, Bahnhöfe", len(keys))
+    return out
+
+
 def main():
     rail = unary_union(polys("nutzung.geojson", lambda p: p.get("typ_klar") in ("Gleiskörper", "Bahnhof und Bahnanlagen ohne Gleiskörper")))
     area = box(ANCHOR_E + AREA[0], ANCHOR_N - AREA[3], ANCHOR_E + AREA[2], ANCHOR_N - AREA[1])
@@ -125,7 +204,8 @@ def main():
                     "d": [round(float(ax[0]), 4), round(float(-ax[1]), 4)],
                     "L": round(L, 1), "W": round(W, 1), "roof": round(roof, 2), "deck": round(deck_y, 2)})
         print("Dach", out[-1])
-    json.dump({"canopies": out, "hi": tiles, "hiSize": TILE + 2 * HM, "hiMargin": HM,
+    tracks = sbahn_tracks(rail, rm, ee, nn, deck - ground, out)
+    json.dump({"canopies": out, "tracks": tracks, "hi": tiles, "hiSize": TILE + 2 * HM, "hiMargin": HM,
                "source": "bDOM, TrueDOP 2024, Umweltatlas Flächennutzung 2024 (Geoportal Berlin, dl-de/zero-2.0)"},
               open(os.path.join(OUT, "station.json"), "w"), separators=(",", ":"))
 

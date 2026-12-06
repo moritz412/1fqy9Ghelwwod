@@ -314,7 +314,25 @@ void rail(){
   float u = dot(vWP.xz, t); float v = vWP.y;
   gPx = max(fwidth(u), fwidth(v)) * 1.2;
   float detail = 1.0 - smoothstep(0.02, 0.08, gPx);
-  if (kind > 2.5) { fCol = vec3(0.16, 0.19, 0.18); return; } // Brückenunterseite
+  bool concrete = vWP.x < 400.0; // Charlottenburg: Betonbrücken (Lewishamstraße, Wilmersdorfer Str.)
+  if (kind > 2.5) { // Brückenunterseite, bei Beton mit Lampenreihen
+    if (concrete) {
+      vec2 q = vWP.xz;
+      float lampRow = aa(abs(fract(q.x / 3.0) - 0.5) - 0.06, 0.02) * aa(abs(fract(q.y / 6.0) - 0.5) - 0.03, 0.02);
+      fCol = mix(vec3(0.34, 0.34, 0.33), vec3(1.0), lampRow);
+      fEmit = vec3(1.0, 0.85, 0.6) * lampRow * (0.6 + 0.8 * uNight);
+      return;
+    }
+    fCol = vec3(0.16, 0.19, 0.18); return;
+  }
+  if (kind > 1.5 && concrete) { // Betonüberbau: Fertigteilplatten mit Fugen, Gesims oben
+    float joint = aa(abs(fract(u / 2.6) - 0.5) - 0.48, 0.015);
+    float cap = step(v, 1.4) < 0.5 ? 0.0 : 0.0;
+    fCol = vec3(0.62, 0.61, 0.58) * (0.85 + vnoise(vec2(u * 0.8, v * 3.0)) * 0.2) * (1.0 - joint * 0.35);
+    // Schmutzfahnen und Graffiti-Reste
+    fCol *= 1.0 - 0.18 * smoothstep(0.4, 1.0, vnoise(vec2(u * 0.15, 3.0))) * smoothstep(0.0, 0.8, fract(v));
+    fRough = 0.85; return;
+  }
   if (kind > 1.5) { // Stahlbrücke: Träger mit Nieten-/Pfostenraster
     float post = aa(abs(fract(u / 2.2) - 0.5) - 0.44, 0.02);
     fCol = mix(vec3(0.2, 0.3, 0.27), vec3(0.15, 0.22, 0.2), post);
