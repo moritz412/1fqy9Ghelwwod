@@ -224,7 +224,7 @@ export async function loadBin(url: string): Promise<ArrayBuffer> {
 }
 
 /** LoD2-Gebäude: eine Geometrie pro 400-m-Kachel, jede mit ihrer Luftbildkachel für die Dächer. */
-export function buildLod2(group: THREE.Group, meta: Lod2Meta, buf: ArrayBuffer, alkis: AlkisB[], quality: 'low' | 'high', aniso: number) {
+export function buildLod2(group: THREE.Group, meta: Lod2Meta, buf: ArrayBuffer, alkis: AlkisB[], quality: 'low' | 'high', aniso: number, hide = new Set<number>()) {
   // Gebäudeattribute
   const nb = meta.b.length;
   const fac = new Uint8Array(nb * 4), col = new Uint8Array(nb * 3);
@@ -260,12 +260,14 @@ export function buildLod2(group: THREE.Group, meta: Lod2Meta, buf: ArrayBuffer, 
   for (const ch of meta.chunks) {
     const n = ch.nv;
     const pos = new Float32Array(n * 3), nrm = new Int8Array(n * 3), fa = new Uint8Array(n * 4), co = new Uint8Array(n * 3), nb = new Float32Array(n);
+    const hidden = new Uint8Array(n);
     for (let k = 0; k < n; k++) {
       const off = (ch.v + k) * 14;
       pos[k * 3] = ch.o[0] + V.getInt16(off, true) / 10;
       pos[k * 3 + 1] = V.getInt16(off + 2, true) / 10;
       pos[k * 3 + 2] = ch.o[1] + V.getInt16(off + 4, true) / 10;
       const b = V.getUint16(off + 6, true);
+      if (hide.has(meta.b[b][0])) hidden[k] = 1;
       nrm[k * 3] = V.getInt8(off + 8); nrm[k * 3 + 1] = V.getInt8(off + 9); nrm[k * 3 + 2] = V.getInt8(off + 10);
       const fl = V.getInt8(off + 11);
       nb[k] = V.getUint16(off + 12, true) / 10;
@@ -279,7 +281,9 @@ export function buildLod2(group: THREE.Group, meta: Lod2Meta, buf: ArrayBuffer, 
     g.setAttribute('aFac', new THREE.BufferAttribute(fa, 4, true));
     g.setAttribute('aCol', new THREE.BufferAttribute(co, 3, true));
     g.setAttribute('aNb', new THREE.BufferAttribute(nb, 1));
-    g.setIndex(new THREE.BufferAttribute(idxAll.slice(ch.i, ch.i + ch.ni), 1));
+    let ix = idxAll.slice(ch.i, ch.i + ch.ni);
+    if (hide.size) { const keep: number[] = []; for (let t = 0; t < ix.length; t += 3) if (!hidden[ix[t]]) keep.push(ix[t], ix[t + 1], ix[t + 2]); ix = new Uint32Array(keep); }
+    g.setIndex(new THREE.BufferAttribute(ix, 1));
     g.computeBoundingSphere();
     const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
     const [cx, cz] = ch.c;
@@ -349,7 +353,8 @@ void rail(){
 `;
 
 /** Stadtbahn: Viadukt, Brücken, Gleisbett (Luftbild). Kollision der massiven Teile. */
-export function buildRail(group: THREE.Group, meta: RailMeta, buf: ArrayBuffer, collision: Collision, aniso: number) {
+export function buildRail(group: THREE.Group, meta: RailMeta, buf: ArrayBuffer, collision: Collision, aniso: number, hi?: { hi: [number, number][]; hiSize: number; hiMargin: number }) {
+  const hiSet = new Set((hi?.hi ?? []).map(t => t.join(',')));
   const V = new DataView(buf);
   const n = meta.nv;
   const pos = new Float32Array(n * 3), nrm = new Int8Array(n * 3), fa = new Uint8Array(n * 4), co = new Uint8Array(n * 3);
@@ -382,7 +387,10 @@ export function buildRail(group: THREE.Group, meta: RailMeta, buf: ArrayBuffer, 
     gi.computeBoundingSphere();
     const m = new THREE.MeshStandardMaterial({ roughness: 0.9 });
     const ok = cx >= 0 && cx < 8 && cz >= 0 && cz < 4;
-    (m as any).userData.uniforms = { uOrtho: { value: ok ? orthoTex(`world/ortho/o_${cx}_${cz}.jpg`, aniso) : new THREE.DataTexture(new Uint8Array([110, 100, 90, 255]), 1, 1) }, uOrthoO: { value: new THREE.Vector2(AREA0[0] + cx * TILE - MARGIN, AREA0[1] + cz * TILE - MARGIN) }, uOrthoS: { value: TILE + 2 * MARGIN } };
+    // Gleise: hochaufgelöstes Luftbild (0,2 m) entlang der Trasse, sonst die normale Kachel
+    const useHi = hi && hiSet.has(k);
+    const mg = useHi ? hi!.hiMargin : MARGIN, sz = useHi ? hi!.hiSize : TILE + 2 * MARGIN;
+    (m as any).userData.uniforms = { uOrtho: { value: ok ? orthoTex(`world/ortho/${useHi ? 'r' : 'o'}_${cx}_${cz}.jpg`, aniso) : new THREE.DataTexture(new Uint8Array([110, 100, 90, 255]), 1, 1) }, uOrthoO: { value: new THREE.Vector2(AREA0[0] + cx * TILE - mg, AREA0[1] + cz * TILE - mg) }, uOrthoS: { value: sz } };
     patch(m, RAIL_FS, 'rail(); diffuseColor.rgb *= fCol;');
     m.customProgramCacheKey = () => 'rail';
     const mesh = new THREE.Mesh(gi, m);

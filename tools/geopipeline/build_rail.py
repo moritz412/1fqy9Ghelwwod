@@ -30,6 +30,11 @@ def polys(fn, pred=lambda p: True):
     return [shape(f["geometry"]).buffer(0) for f in fs if pred(f["properties"])]
 
 
+def robust_deck(F):
+    from build_station import robust_deck as rd
+    return rd(F)
+
+
 def main():
     dom = np.load(os.path.join(RAW, "bdom", "dom.npy"))
     dgm = np.load(os.path.join(RAW, "dgm", "dgm.npy"))
@@ -52,8 +57,8 @@ def main():
     # Fahrbahnoberkante im Bahnbereich: robuste Höhe (Züge, Oberleitung, Masten unterdrücken)
     rm = contains_xy(rail, EE, NN)
     ridx = ndimage.distance_transform_edt(~rm, return_distances=False, return_indices=True)
-    # 10. Perzentil über 21 m: Züge, Bahnsteigdächer und Oberleitung fallen heraus
-    deck = ndimage.percentile_filter(dom[ridx[0], ridx[1]], 30, size=15)
+    # niedriges Perzentil über ~40 m: Züge, Bahnsteigdächer und Oberleitung fallen heraus
+    deck = robust_deck(dom[ridx[0], ridx[1]])
     H = deck - ground
 
     # 2-m-Zellen im Spielkoordinatensystem

@@ -104,43 +104,46 @@ function painter(W: number, H: number, seed: number): Painter & { cv: HTMLCanvas
 // ---------------------------------------------------------------- Fassaden
 
 interface Extra { box: [number, number, number, number, number, number]; col: number; rough?: number; rail?: boolean }
-interface Facade { W: number; H: number; paint: (p: Painter) => void; extras: Extra[] }
+interface Bay { u0: number; u1: number; y0: number; y1: number; d: number }
+interface Facade { W: number; H: number; paint: (p: Painter) => void; extras: Extra[]; bays?: Bay[]; plaster?: number }
 
-/** Kantstraße 103: hellgrauer Putz, zwei Achsen mit Loggien und Balkonplatten, Läden im Erdgeschoss. */
+/** Kantstraße 103: hellgrauer Putz, Balkonachsen über den beiden Läden, über dem Hauseingang ab dem
+ *  1. OG ein leicht vorspringender Erker (berlintypisch), dazwischen Einzelfenster. */
 function haus103(W: number, H: number): Facade {
   const GF = 4.3, FL = 3.3, N = 5;
-  const loggias = [2.4, 9.4];
-  const pairs = [5.8, 12.5, 15.4];
+  const balc = [4.1, 13.75];
+  const bay = { u0: 7.7, u1: 10.9, y0: GF, y1: H - 1.2, d: 0.75 };
+  const singles: [number, number][] = [[1.3, 1.1], [6.45, 1.0], [11.65, 0.9], [16.05, 0.9]];
   const extras: Extra[] = [];
   return {
-    W, H, extras,
+    W, H, extras, bays: [bay], plaster: 0xb5b7b8,
     paint: p => {
       rect(p, 0, 0, W, H, '#b3b5b6');
       noise(p, 0, GF, W, H - GF, 0.035);
-      // leicht vortretender Mittelteil (Risalit) und Gesimse
-      rect(p, 11.0, GF, 6.0, H - GF - 0.9, '#bbbdbe');
       for (let f = 0; f <= N; f++) rect(p, 0, GF + f * FL - 0.12, W, 0.12, f === 0 ? '#9ea0a2' : '#a9abac');
       rect(p, 0, H - 1.2, W, 0.35, '#c6c7c7'); rect(p, 0, H - 0.85, W, 0.85, '#a5a7a8');
+      // Erkerfront etwas heller (vorne, mehr Licht)
+      rect(p, bay.u0, GF, bay.u1 - bay.u0, bay.y1 - GF, '#bcbebf');
+      for (let f = 0; f <= N; f++) rect(p, bay.u0, GF + f * FL - 0.12, bay.u1 - bay.u0, 0.12, '#a9abac');
       for (let f = 0; f < N; f++) {
         const y = GF + f * FL;
-        for (const lx of loggias) {
-          // Loggia: Bogennische, dahinter Balkontür und Fenster
+        for (const lx of balc) {
+          // Balkonnische mit Bogen, Balkontür und Fenster, davor Platte mit massiver Brüstung
           arch(p, lx - 1.35, y + 0.1, 2.7, FL - 0.35, '#7d8184');
           p.c.fillStyle = 'rgba(0,0,0,0.25)'; p.c.fillRect((lx - 1.35) * PX, (p.H - y - FL + 0.3) * PX, 2.7 * PX, 0.5 * PX);
           win(p, lx - 1.05, y + 0.25, 0.9, 2.3, { key: f * 10 + lx, cross: false });
           win(p, lx + 0.15, y + 1.0, 0.9, 1.5, { key: f * 10 + lx + 1 });
-          extras.push({ box: [lx - 1.45, y + 0.02, 2.9, 0.16, 0.85, 0], col: 0x9c9ea0 });
-          // massive Betonbrüstung (wie auf den Fotos), darauf Blumenkästen
-          extras.push({ box: [lx - 1.45, y + 0.18, 2.9, 0.9, 0.12, 0.79], col: 0xa4a6a7 });
-          if (hsh(f, lx) > 0.35) extras.push({ box: [lx - 1.1, y + 1.08, 2.2, 0.28, 0.22, 0.72], col: hsh(lx, f) > 0.5 ? 0x4c7a36 : 0x6b8a3e });
+          extras.push({ box: [lx - 1.45, y + 0.02, 2.9, 0.16, 0.95, 0], col: 0x9c9ea0 });
+          extras.push({ box: [lx - 1.45, y + 0.18, 2.9, 0.9, 0.12, 0.89], col: 0xa4a6a7 });
+          if (hsh(f, lx) > 0.35) extras.push({ box: [lx - 1.1, y + 1.08, 2.2, 0.28, 0.22, 0.8], col: hsh(lx, f) > 0.5 ? 0x4c7a36 : 0x6b8a3e });
         }
-        for (const px of pairs) {
-          win(p, px - 1.25, y + 0.95, 1.15, 1.75, { key: f * 7 + px, sill: '#9c9ea0' });
-          win(p, px + 0.1, y + 0.95, 1.15, 1.75, { key: f * 7 + px + 0.5, sill: '#9c9ea0' });
-        }
+        // Erker: Fensterpaar
+        win(p, 8.0, y + 0.95, 1.2, 1.75, { key: f * 7 + 3, sill: '#9c9ea0' });
+        win(p, 9.4, y + 0.95, 1.2, 1.75, { key: f * 7 + 4, sill: '#9c9ea0' });
+        for (const [x, w] of singles) win(p, x - w / 2, y + 0.95, w, 1.75, { key: f * 5 + x, sill: '#9c9ea0' });
       }
       // Dachgeschoss: kleine Gauben-Fenster im Attikabereich
-      for (const x of [3.2, 6.0, 10.0, 13.0]) win(p, x, H - 0.75, 0.9, 0.6, { key: x * 13, cross: false });
+      for (const x of [2.0, 5.2, 12.0, 15.0]) win(p, x, H - 0.75, 0.9, 0.6, { key: x * 13, cross: false });
       // Erdgeschoss: dunkle Granitverkleidung, links Plattenladen, Mitte Hauseingang, rechts Kantkiosk
       rect(p, 0, 0, W, GF, '#2d2f31', 0.5);
       noise(p, 0, 0, W, GF, 0.05, 300);
@@ -295,11 +298,38 @@ export function buildLandmarks(group: THREE.Group, buildings: AlkisB[], heights:
     const off = 0.05;
     const tx = (R[0] - L[0]) / W, tz = (R[1] - L[1]) / W;
     const P = (u: number, y: number, o: number) => [L[0] + tx * u + nx * (off + o), y, L[1] + tz * u + nz * (off + o)];
+    // Fassadenfläche; Erker: Front nach vorne versetzt (gleiche Textur), Seiten/Unterseite in Putzfarbe
+    const posA: number[] = [], uvA: number[] = [], nA: number[] = [], ix: number[] = [];
+    const quad = (pts: number[][], uv: number[][], nn: [number, number, number]) => {
+      const b0 = posA.length / 3;
+      for (let i = 0; i < 4; i++) { posA.push(...pts[i]); uvA.push(...uv[i]); nA.push(...nn); }
+      ix.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
+    };
+    const UV = (u: number, y: number) => [u / W, y / H];
+    quad([P(0, 0, 0), P(W, 0, 0), P(W, H, 0), P(0, H, 0)], [UV(0, 0), UV(W, 0), UV(W, H), UV(0, H)], [nx, 0, nz]);
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([...P(0, 0, 0), ...P(W, 0, 0), ...P(W, H, 0), ...P(0, H, 0)], 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute([nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz], 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const sidePos: number[] = [], sideN: number[] = [], sideIx: number[] = [];
+    const squad = (pts: number[][], nn: number[]) => { const b0 = sidePos.length / 3; for (const q of pts) { sidePos.push(...q); sideN.push(...nn); } sideIx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3); };
+    for (const b of fac.bays ?? []) {
+      quad([P(b.u0, b.y0, b.d), P(b.u1, b.y0, b.d), P(b.u1, b.y1, b.d), P(b.u0, b.y1, b.d)], [UV(b.u0, b.y0), UV(b.u1, b.y0), UV(b.u1, b.y1), UV(b.u0, b.y1)], [nx, 0, nz]);
+      squad([P(b.u0, b.y0, 0), P(b.u0, b.y0, b.d), P(b.u0, b.y1, b.d), P(b.u0, b.y1, 0)], [-tx, 0, -tz]);
+      squad([P(b.u1, b.y0, b.d), P(b.u1, b.y0, 0), P(b.u1, b.y1, 0), P(b.u1, b.y1, b.d)], [tx, 0, tz]);
+      squad([P(b.u0, b.y0, 0), P(b.u1, b.y0, 0), P(b.u1, b.y0, b.d), P(b.u0, b.y0, b.d)], [0, -1, 0]);
+      squad([P(b.u0, b.y1, b.d), P(b.u1, b.y1, b.d), P(b.u1, b.y1, 0), P(b.u0, b.y1, 0)], [0, 1, 0]);
+    }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(posA, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nA, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvA, 2));
+    g.setIndex(ix);
+    if (sidePos.length) {
+      const sg = new THREE.BufferGeometry();
+      sg.setAttribute('position', new THREE.Float32BufferAttribute(sidePos, 3));
+      sg.setAttribute('normal', new THREE.Float32BufferAttribute(sideN, 3));
+      sg.setIndex(sideIx);
+      const sm = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: fac.plaster ?? 0xb0b0b0, roughness: 0.9, side: THREE.DoubleSide }));
+      sm.castShadow = true; sm.receiveShadow = true;
+      group.add(sm);
+    }
     const mesh = new THREE.Mesh(g, mat);
     mat.side = THREE.DoubleSide;
     mesh.receiveShadow = true;
@@ -327,5 +357,188 @@ export function buildLandmarks(group: THREE.Group, buildings: AlkisB[], heights:
       b.castShadow = true; b.receiveShadow = true;
       group.add(b);
     }
+  }
+}
+
+// ---------------------------------------------------------------- Bahnhof Charlottenburg, Empfangsgebäude
+
+function brick(p: Painter, x: number, y: number, w: number, h: number, base = [122, 58, 44]) {
+  rect(p, x, y, w, h, `rgb(${base[0]},${base[1]},${base[2]})`, 0.85);
+  const bw = 0.24, bh = 0.075;
+  for (let r = 0; r * bh < h; r++) {
+    const off = (r % 2) * bw / 2;
+    for (let c = -1; c * bw < w; c++) {
+      const v = hsh(r * 7.1 + x, c * 3.3 + y) * 0.22 - 0.11;
+      const col = base.map(q => Math.max(0, Math.min(255, Math.round(q * (1 + v)))));
+      const bx = x + c * bw + off, by = y + r * bh;
+      const x0 = Math.max(bx, x), x1 = Math.min(bx + bw - 0.012, x + w);
+      if (x1 <= x0) continue;
+      p.c.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+      p.c.fillRect(x0 * PX, (p.H - by - bh + 0.012) * PX, (x1 - x0) * PX, (bh - 0.012) * PX);
+    }
+  }
+}
+/** Blau gerahmte Glastüren/Schaufenster wie am Empfangsgebäude. */
+function blueFront(p: Painter, x: number, y: number, w: number, h: number, key: number) {
+  rect(p, x, y, w, h, '#1d3f7a', 0.4);
+  const n = Math.max(1, Math.round(w / 1.3)), pw = w / n;
+  for (let i = 0; i < n; i++) {
+    const px = x + i * pw + 0.09, ph = h - 0.18;
+    rect(p, px, y + 0.09, pw - 0.18, ph, '#2f3438', 0.12, '#806a4a');
+    grad(p, px, y + 0.09, pw - 0.18, ph, 'rgba(180,195,210,0.5)', 'rgba(50,55,60,0.2)');
+    if (hsh(i, key) > 0.5) rect(p, px, y + 0.09 + ph * 0.55, pw - 0.18, 0.08, '#1d3f7a', 0.4); // Quersprosse
+  }
+  rect(p, x, y + h - 0.55, w, 0.55, '#1d3f7a', 0.4);
+  for (let i = 0; i < w / 0.9; i++) rect(p, x + i * 0.9 + 0.1, y + h - 0.48, 0.7, 0.4, '#3d4a58', 0.3); // Lüftungsgitter
+}
+
+export function buildStationHall(group: THREE.Group, buildings: AlkisB[], aniso: number) {
+  const idx = buildings.findIndex(b => b.a === 'Stuttgarter Platz 36');
+  if (idx < 0) return;
+  const r: number[] = (buildings[idx] as any).r[0];
+  const n = r.length / 2;
+  const H = 5.2;
+  const pts = Array.from({ length: n }, (_, i) => [r[i * 2] * 0.1, r[i * 2 + 1] * 0.1] as [number, number]);
+  const inside = (x: number, z: number) => {
+    let ins = false;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j];
+      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) ins = !ins;
+    }
+    return ins;
+  };
+  // längste nach Norden (-z) zeigende Kante = Front zum Platz
+  const edges = pts.map((a, i) => {
+    const b = pts[(i + 1) % n]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let nx = (b[1] - a[1]) / L, nz = -(b[0] - a[0]) / L;
+    if (inside((a[0] + b[0]) / 2 + nx * 0.3, (a[1] + b[1]) / 2 + nz * 0.3)) { nx = -nx; nz = -nz; }
+    return { a, b, L, nx, nz };
+  });
+  const front = edges.reduce((m, e) => (-e.nz * e.L > -m.nz * m.L ? e : m));
+  const east = edges.reduce((m, e) => (e.nx * e.L > m.nx * m.L ? e : m));
+  const night = (m: THREE.MeshStandardMaterial, k: number) => { m.onBeforeRender = () => { m.emissiveIntensity = 0.15 + facadeUniforms.uNight.value * k; }; };
+  const wall = (e: typeof front, h: number, paint: (p: Painter, W: number) => void, off = 0.04, y0 = 0) => {
+    // Betrachter links/rechts wie bei den Wohnhäusern
+    const rx = e.nz, rz = -e.nx;
+    const [L, R] = e.a[0] * rx + e.a[1] * rz < e.b[0] * rx + e.b[1] * rz ? [e.a, e.b] : [e.b, e.a];
+    const W = e.L, p = painter(W, h, Math.round(L[0] * 13));
+    paint(p, W);
+    const tex = p.cv.map((c, i) => { const t = new THREE.CanvasTexture(c); t.anisotropy = aniso; if (i < 2) t.colorSpace = THREE.SRGBColorSpace; return t; });
+    const mat = new THREE.MeshStandardMaterial({ map: tex[0], emissiveMap: tex[1], emissive: 0xffffff, roughnessMap: tex[2], roughness: 1 });
+    mat.onBeforeRender = () => { mat.emissiveIntensity = facadeUniforms.uNight.value * 1.1; };
+    const tx = (R[0] - L[0]) / W, tz = (R[1] - L[1]) / W;
+    const P = (u: number, y: number) => [L[0] + tx * u + e.nx * off, y0 + y, L[1] + tz * u + e.nz * off];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([...P(0, 0), ...P(W, 0), ...P(W, h), ...P(0, h)], 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute([e.nx, 0, e.nz, e.nx, 0, e.nz, e.nx, 0, e.nz, e.nx, 0, e.nz], 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; group.add(m);
+    return { L, R, tx, tz, W };
+  };
+  for (const e of edges) {
+    if (e.L < 0.8) continue;
+    if (e === front) {
+      const f = wall(e, H, (p, W) => {
+        brick(p, 0, 0, W, H);
+        rect(p, 0, H - 0.18, W, 0.18, '#d7d7d2', 0.4); // Attika-Abdeckung
+        // unter dem Vordach: Schaufenster und Türen, Treppenaufgang
+        rect(p, 0, 0, W, 3.0, '#1d3f7a', 0.4);
+        blueFront(p, 0.3, 0, W * 0.3, 2.9, 1);
+        rect(p, W * 0.3 + 0.5, 0, 2.6, 2.9, '#3a3c3e', 0.6); // Treppe zum Bahnsteig
+        for (let s = 0; s < 10; s++) rect(p, W * 0.3 + 0.6, 0.1 + s * 0.25, 2.4, 0.04, '#77797b', 0.6, '#302a20');
+        blueFront(p, W * 0.3 + 3.4, 0, W * 0.32, 2.9, 2);
+        brick(p, W * 0.62 + 3.6, 0, 1.6, 3.0);
+        blueFront(p, W * 0.62 + 5.4, 0, W - (W * 0.62 + 5.6), 2.9, 3);
+        sign(p, 1.0, 2.32, 3.4, 0.4, '#101418', '#4cd964', 'ZEITSCHRIFTEN');
+        sign(p, W * 0.3 + 3.8, 2.32, 3.0, 0.4, '#101418', '#ff5040', 'BACKSTUBE');
+        sign(p, W - 6.0, 2.32, 3.0, 0.4, '#101418', '#ffd040', 'IMBISS');
+        // Uhr in der Mitte über dem Vordach
+        const cx = W * 0.5, cy = 4.15;
+        for (const ctx of [p.c, p.e]) {
+          ctx.fillStyle = '#f4f4f0'; ctx.beginPath(); ctx.arc(cx * PX, (p.H - cy) * PX, 0.42 * PX, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#1d3f7a'; ctx.lineWidth = 0.08 * PX; ctx.stroke();
+        }
+        p.c.strokeStyle = '#111'; p.c.lineWidth = 0.05 * PX; p.c.beginPath();
+        p.c.moveTo(cx * PX, (p.H - cy) * PX); p.c.lineTo((cx + 0.2) * PX, (p.H - cy - 0.15) * PX);
+        p.c.moveTo(cx * PX, (p.H - cy) * PX); p.c.lineTo((cx - 0.05) * PX, (p.H - cy + 0.32) * PX); p.c.stroke();
+        // grüner S-Bahn-Kreis rechts
+        p.c.fillStyle = '#1f8a3a'; p.c.beginPath(); p.c.arc((W * 0.82) * PX, (p.H - 4.15) * PX, 0.45 * PX, 0, Math.PI * 2); p.c.fill();
+        p.c.fillStyle = '#fff'; p.c.font = `bold ${Math.round(0.65 * PX)}px Helvetica, Arial`; p.c.textAlign = 'center'; p.c.textBaseline = 'middle'; p.c.fillText('S', W * 0.82 * PX, (p.H - 4.13) * PX);
+      });
+      // Vordach (3 m tief) mit Lichtbändern und blauer Stirnkante
+      const ang = Math.atan2(e.nx, e.nz);
+      const mid = [(e.a[0] + e.b[0]) / 2 + e.nx * 1.55, (e.a[1] + e.b[1]) / 2 + e.nz * 1.55];
+      const under = new THREE.MeshStandardMaterial({ color: 0xd8d8d2, roughness: 0.8 });
+      const lamp = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6e0, emissiveIntensity: 0.3 }); night(lamp, 1.6);
+      const can = new THREE.Mesh(new THREE.BoxGeometry(e.L, 0.35, 3.1), [under, under, under, under, new THREE.MeshStandardMaterial({ color: 0x1d3f7a, roughness: 0.5 }), under]);
+      can.position.set(mid[0], 3.2, mid[1]); can.rotation.y = ang; can.castShadow = true; can.receiveShadow = true; group.add(can);
+      for (let u = 1.5; u < e.L - 1; u += 3.2) {
+        const l = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.05, 0.14), lamp);
+        l.position.set(f.L[0] + f.tx * u + e.nx * 1.6, 3.0, f.L[1] + f.tz * u + e.nz * 1.6); l.rotation.y = ang; group.add(l);
+      }
+    } else if (e === east) {
+      wall(e, H, (p, W) => {
+        brick(p, 0, 0, W, H);
+        rect(p, 0, H - 0.18, W, 0.18, '#d7d7d2', 0.4);
+        shopfront(p, 0.5, 0.1, W - 1.0, 2.8, '#2a2a2a', ['#e8a33a', '#d64032', '#6aa84f', '#f1c232', '#ffffff'], 9);
+        sign(p, 0.5, 3.4, W - 1.0, 0.9, '#7a1f22', '#f6f0e0', 'MARKT AM PLATZ · Obst · Gemüse · Feinkost');
+      });
+      // rote Markise
+      const mid = [(e.a[0] + e.b[0]) / 2 + e.nx * 1.0, (e.a[1] + e.b[1]) / 2 + e.nz * 1.0];
+      const aw = new THREE.Mesh(new THREE.BoxGeometry(e.L - 1, 0.06, 2.0), new THREE.MeshStandardMaterial({ color: 0x8a2a2c, roughness: 0.8 }));
+      aw.position.set(mid[0], 3.05, mid[1]); aw.rotation.set(0.25, Math.atan2(e.nx, e.nz), 0, 'YXZ'); aw.castShadow = true; group.add(aw);
+    } else {
+      wall(e, H, (p, W) => {
+        brick(p, 0, 0, W, H);
+        rect(p, 0, H - 0.18, W, 0.18, '#d7d7d2', 0.4);
+        if (e.L > 5 && e.nz < 0.5) blueFront(p, 0.6, 0, Math.min(W - 1.2, 6), 2.8, e.L);
+        else if (e.L > 3) for (let u = 1; u < W - 1.5; u += 3) win(p, u, 2.2, 1.1, 1.0, { key: u + e.L, frame: '#1d3f7a', cross: false });
+      });
+    }
+  }
+  // Flachdach (LoD2-Körper ist ausgeblendet)
+  const shp = new THREE.Shape(pts.map(q => new THREE.Vector2(q[0], q[1])));
+  const rg = new THREE.ShapeGeometry(shp).rotateX(Math.PI / 2);
+  rg.translate(0, H, 0);
+  const rm = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ color: 0x5f605c, roughness: 0.9, side: THREE.DoubleSide }));
+  rm.castShadow = true; rm.receiveShadow = true; group.add(rm);
+  // Turm mit Schriftzug „Berlin-Charlottenburg“ am Westende
+  const west = edges.filter(e => e.L > 8 && e.L < 12 && e.nz < -0.5)[0];
+  if (west) {
+    const dirIn = [-west.nx, -west.nz];
+    const D = 10.5, TH = 13;
+    const a = west.a, b = west.b;
+    const c = [b[0] + dirIn[0] * D, b[1] + dirIn[1] * D] as [number, number], d = [a[0] + dirIn[0] * D, a[1] + dirIn[1] * D] as [number, number];
+    const faces = [
+      { a, b, L: west.L, nx: west.nx, nz: west.nz, front: true },
+      { a: b, b: c, L: D, nx: (c[1] - b[1]) / D, nz: -(c[0] - b[0]) / D, front: false },
+      { a: c, b: d, L: west.L, nx: -west.nx, nz: -west.nz, front: false },
+      { a: d, b: a, L: D, nx: (a[1] - d[1]) / D, nz: -(a[0] - d[0]) / D, front: false },
+    ];
+    // Normalen der Seiten nach außen
+    const cxm = (a[0] + c[0]) / 2, czm = (a[1] + c[1]) / 2;
+    for (const f of faces) { const mx = (f.a[0] + f.b[0]) / 2 - cxm, mz = (f.a[1] + f.b[1]) / 2 - czm; if (mx * f.nx + mz * f.nz < 0) { f.nx = -f.nx; f.nz = -f.nz; } }
+    for (const f of faces) {
+      wall(f, TH, (p, W) => {
+        brick(p, 0, 0, W, TH, [128, 64, 48]);
+        rect(p, 0, TH - 0.22, W, 0.22, '#d7d7d2', 0.4);
+        if (f.front) {
+          // blaues Fensterband, Schriftzug, S-Kreis
+          rect(p, 0.2, 5.6, W * 0.55, 1.3, '#1d3f7a', 0.4);
+          for (let i = 0; i < 4; i++) win(p, 0.35 + i * (W * 0.55 - 0.3) / 4, 5.72, (W * 0.55 - 0.3) / 4 - 0.15, 1.06, { key: i + 40, frame: '#1d3f7a', cross: false });
+          for (const [ctx, col] of [[p.c, '#2f9a4a'], [p.e, '#103018']] as [Ctx, string][]) {
+            ctx.fillStyle = col; ctx.font = `bold ${Math.round(0.85 * PX)}px Helvetica, Arial, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+            ctx.fillText('BERLIN –', 1.1 * PX, (p.H - 10.9) * PX);
+            ctx.fillText('CHARLOTTENBURG', 1.1 * PX, (p.H - 9.75) * PX);
+          }
+          p.c.fillStyle = '#2f9a4a'; p.c.beginPath(); p.c.arc(2.2 * PX, (p.H - 8.1) * PX, 0.85 * PX, 0, Math.PI * 2); p.c.fill();
+          p.c.fillStyle = '#fff'; p.c.font = `bold ${Math.round(1.25 * PX)}px Helvetica, Arial`; p.c.textAlign = 'center'; p.c.textBaseline = 'middle'; p.c.fillText('S', 2.2 * PX, (p.H - 8.05) * PX);
+        } else win(p, W * 0.4, 9.5, 1.2, 1.4, { key: W, frame: '#1d3f7a', cross: false });
+      }, 0.0);
+    }
+    const roof = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a[0], TH, a[1]), new THREE.Vector3(b[0], TH, b[1]), new THREE.Vector3(c[0], TH, c[1]), new THREE.Vector3(a[0], TH, a[1]), new THREE.Vector3(c[0], TH, c[1]), new THREE.Vector3(d[0], TH, d[1])]), new THREE.MeshStandardMaterial({ color: 0x6a6a66, side: THREE.DoubleSide }));
+    roof.geometry.computeVertexNormals();
+    group.add(roof);
   }
 }

@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Collision } from './collision';
 import * as T from './textures';
-import { buildLandmarks } from './landmarks';
+import { buildLandmarks, buildStationHall } from './landmarks';
+import { buildStations, type StationMeta } from './station';
 import { buildLod2, buildRail, loadBin, orthoGround, type Lod2Meta, type RailMeta } from './lod2';
 
 export interface WorldData {
@@ -13,12 +14,12 @@ export interface WorldData {
   lines: { marks: number[][]; curbs: number[][]; benches: number[][] };
   points: Record<string, number[][]>;
   streets: { segments: Segment[]; nodes: Record<string, [number, number, number]>; peds: number[][] };
-  lod2?: Lod2Meta; rail?: RailMeta; lod2Bin?: ArrayBuffer; railBin?: ArrayBuffer;
+  lod2?: Lod2Meta; rail?: RailMeta; station?: StationMeta; lod2Bin?: ArrayBuffer; railBin?: ArrayBuffer;
 }
 export interface Segment { id: number; n: string; c: string; d: string; a: string; b: string; w: [number, number]; p: number[] }
 
 export async function loadWorld(onProgress: (f: number, label: string) => void): Promise<WorldData> {
-  const files = ['meta', 'ground', 'buildings', 'lines', 'points', 'streets', 'lod2', 'rail'] as const;
+  const files = ['meta', 'ground', 'buildings', 'lines', 'points', 'streets', 'lod2', 'rail', 'station'] as const;
   const bins = [['lod2Bin', 'lod2.bin'], ['railBin', 'rail.bin']] as const;
   const out: any = {};
   let done = 0;
@@ -199,6 +200,30 @@ export function buildWorld(data: WorldData, quality: 'low' | 'high'): Built {
   base.rotation.x = -Math.PI / 2;
   base.position.set((area[0] + area[2]) / 2, -0.02, (area[1] + area[3]) / 2);
   base.receiveShadow = true;
+  // Detail: Gehwegplatten/Granit auf Freiflächen, Luftbild nur noch als Farbe (sonst unscharf und zu hell)
+  (base.material as THREE.MeshStandardMaterial).onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGP;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGP = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec2 vGP;
+float gh(vec2 p){ p = mod(p, 251.0); return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+{
+  vec3 o = diffuseColor.rgb;
+  float lum = dot(o, vec3(0.3, 0.55, 0.15));
+  vec3 base = mix(vec3(0.34, 0.335, 0.32), vec3(0.5, 0.49, 0.46), smoothstep(0.25, 0.85, lum));
+  bool green = o.g > o.r * 1.08 && o.g > o.b * 1.05;
+  vec2 q = mod(vGP, 2048.0);
+  float row = floor(q.y / 0.6);
+  vec2 sl = vec2(q.x / 0.9 + mod(row, 2.0) * 0.5, q.y / 0.6);
+  vec2 f = fract(sl); vec2 w = fwidth(sl) * 1.2;
+  float joint = max(1.0 - smoothstep(0.0, 0.04 + w.x, min(f.x, 1.0 - f.x)), 1.0 - smoothstep(0.0, 0.05 + w.y, min(f.y, 1.0 - f.y)));
+  float fade = 1.0 - smoothstep(0.05, 0.4, max(w.x, w.y));
+  float slab = 0.92 + gh(floor(sl)) * 0.14;
+  vec3 pav = base * mix(1.0, slab, fade) * (1.0 - joint * 0.35 * fade);
+  diffuseColor.rgb = green ? o * 0.9 : mix(o, pav, 0.75);
+}`);
+  };
   group.add(base);
 
   // ------------------------------------------------------------ Bodenflächen
@@ -250,9 +275,11 @@ export function buildWorld(data: WorldData, quality: 'low' | 'high'): Built {
   const GF = 4.2;
   if (data.lod2 && data.lod2Bin) {
     for (const b of data.buildings) b.r.forEach(ring => collision.addRing(ring));
-    buildLod2(group, data.lod2, data.lod2Bin, data.buildings, quality, aniso);
+    buildLod2(group, data.lod2, data.lod2Bin, data.buildings, quality, aniso, new Set([data.buildings.findIndex(b => b.a === 'Stuttgarter Platz 36')]));
     buildLandmarks(group, data.buildings, new Map(data.lod2.b.map(b => [b[0], b[1] / 10])), aniso);
-    if (data.rail && data.railBin) buildRail(group, data.rail, data.railBin, collision, aniso);
+    buildStationHall(group, data.buildings, aniso);
+    if (data.rail && data.railBin) buildRail(group, data.rail, data.railBin, collision, aniso, data.station);
+    if (data.station) buildStations(group, data.station, aniso);
   } else for (const b of data.buildings) {
     const h0 = hash(b.a + b.r[0][0] + ',' + b.r[0][1]);
     const color = new THREE.Color(FACADE_COLORS[h0 % FACADE_COLORS.length]);
