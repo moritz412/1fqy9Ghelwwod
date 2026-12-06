@@ -193,7 +193,20 @@ function orthoTex(url: string, aniso: number) {
   return t;
 }
 
-export async function loadBin(url: string) { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); }
+/** Binärdaten laden: direkt als .bin oder (gehostete Version) als Base64-Text .bin.txt. */
+export async function loadBin(url: string): Promise<ArrayBuffer> {
+  try {
+    const r = await fetch(url);
+    const ct = r.headers.get('content-type') ?? '';
+    if (r.ok && !ct.includes('html')) return await r.arrayBuffer();
+  } catch { /* Fallback unten */ }
+  const r = await fetch(url + '.txt');
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  const bin = atob((await r.text()).trim());
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out.buffer;
+}
 
 /** LoD2-Gebäude: eine Geometrie pro 400-m-Kachel, jede mit ihrer Luftbildkachel für die Dächer. */
 export function buildLod2(group: THREE.Group, meta: Lod2Meta, buf: ArrayBuffer, alkis: AlkisB[], quality: 'low' | 'high', aniso: number) {
