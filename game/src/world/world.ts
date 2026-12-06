@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Collision } from './collision';
 import * as T from './textures';
 import { buildLandmarks, buildStationHall } from './landmarks';
-import { buildStations, type StationMeta } from './station';
+import { buildStations, type StationMeta, type Platform } from './station';
 import { buildLod2, buildRail, loadBin, orthoGround, type Lod2Meta, type RailMeta } from './lod2';
 
 export interface WorldData {
@@ -179,6 +179,9 @@ export interface Built {
   buildings: WorldData['buildings'];
   streetNameAt: (x: number, z: number) => string;
   area: [number, number, number, number];
+  platforms: Platform[];
+  stationStairs: { x: number; z: number } | null;
+  railY: (x: number, z: number) => number | null;
 }
 export interface SignalHead { node: string; axis: number; mesh: THREE.InstancedMesh; index: number }
 
@@ -273,13 +276,21 @@ float gh(vec2 p){ p = mod(p, 251.0); return fract(sin(dot(p, vec2(12.9898, 78.23
   for (const k of Object.keys(grounds)) groundB[k] = new ChunkedBuilder();
   const roofB = new ChunkedBuilder();
   const GF = 4.2;
+  const platforms: Platform[] = [];
+  let stationStairs: { x: number; z: number } | null = null;
+  let railYFn: (x: number, z: number) => number | null = () => null;
   if (data.lod2 && data.lod2Bin) {
     for (const b of data.buildings) b.r.forEach(ring => collision.addRing(ring));
     buildLod2(group, data.lod2, data.lod2Bin, data.buildings, quality, aniso, new Set([data.buildings.findIndex(b => b.a === 'Stuttgarter Platz 36')]));
     buildLandmarks(group, data.buildings, new Map(data.lod2.b.map(b => [b[0], b[1] / 10])), aniso);
-    buildStationHall(group, data.buildings, aniso);
-    if (data.rail && data.railBin) buildRail(group, data.rail, data.railBin, collision, aniso, data.station);
-    if (data.station) buildStations(group, data.station, aniso);
+    stationStairs = buildStationHall(group, data.buildings, aniso);
+    const railMeshes = data.rail && data.railBin ? buildRail(group, data.rail, data.railBin, collision, aniso, data.station) : [];
+    // Gleisoberkante unter einem Punkt (Strahl von oben auf das Viadukt)
+    const rc = new THREE.Raycaster(); const down = new THREE.Vector3(0, -1, 0);
+    group.updateMatrixWorld(true);
+    const railY = (x: number, z: number) => { rc.set(new THREE.Vector3(x, 40, z), down); const h = rc.intersectObjects(railMeshes, false)[0]; return h ? h.point.y : null; };
+    railYFn = railY;
+    if (data.station) platforms.push(...buildStations(group, data.station, aniso, railY));
   } else for (const b of data.buildings) {
     const h0 = hash(b.a + b.r[0][0] + ',' + b.r[0][1]);
     const color = new THREE.Color(FACADE_COLORS[h0 % FACADE_COLORS.length]);
@@ -632,7 +643,7 @@ float gh(vec2 p){ p = mod(p, 251.0); return fract(sin(dot(p, vec2(12.9898, 78.23
   }
 
   return {
-    group, collision, heightAt, mapCanvas, nightMaterials, glowMaterial, lampHeadMaterial, signals,
+    platforms, stationStairs, railY: (x: number, z: number) => railYFn(x, z), group, collision, heightAt, mapCanvas, nightMaterials, glowMaterial, lampHeadMaterial, signals,
     buildings: data.buildings, streetNameAt, area,
   };
 }

@@ -371,7 +371,8 @@ void rail(){
 `;
 
 /** Stadtbahn: Viadukt, Brücken, Gleisbett (Luftbild). Kollision der massiven Teile. */
-export function buildRail(group: THREE.Group, meta: RailMeta, buf: ArrayBuffer, collision: Collision, aniso: number, hi?: { hi: [number, number][]; hiSize: number; hiMargin: number }) {
+export function buildRail(group: THREE.Group, meta: RailMeta, buf: ArrayBuffer, collision: Collision, aniso: number, hi?: { hi: [number, number][]; hiSize: number; hiMargin: number }): THREE.Mesh[] {
+  const railMeshes: THREE.Mesh[] = [];
   const hiSet = new Set((hi?.hi ?? []).map(t => t.join(',')));
   const V = new DataView(buf);
   const n = meta.nv;
@@ -414,8 +415,10 @@ export function buildRail(group: THREE.Group, meta: RailMeta, buf: ArrayBuffer, 
     const mesh = new THREE.Mesh(gi, m);
     mesh.castShadow = true; mesh.receiveShadow = true;
     group.add(mesh);
+    railMeshes.push(mesh);
   }
   for (const s of meta.seg) collision.addSegment(s[0], s[1], s[2], s[3]);
+  return railMeshes;
 }
 
 /** Bodentextur aus dem Luftbild für Höfe und Freiflächen (unter den Straßenebenen). */

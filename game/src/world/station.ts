@@ -7,7 +7,9 @@ export interface StationMeta {
   hi: [number, number][]; hiSize: number; hiMargin: number; tracks?: number[][];
 }
 
-function stationName(x: number) {
+export interface Platform { x: number; z: number; dx: number; dz: number; len: number; w: number; top: number; name: string; main: boolean }
+
+export function stationName(x: number) {
   if (x < 400) return 'Charlottenburg';
   if (x < 1500) return 'Savignyplatz';
   return 'Zoologischer Garten';
@@ -33,6 +35,13 @@ function platformTex(aniso: number) {
   return t;
 }
 
+function stairTex() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+  const x = c.getContext('2d')!;
+  for (let i = 0; i < 16; i++) { const g = 40 + i * 6; x.fillStyle = `rgb(${g},${g},${g - 4})`; x.fillRect(i * 16, 0, 16, 96); x.fillStyle = '#d8c060'; x.fillRect(i * 16, 0, 2, 96); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
 function signTex(text: string) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 160;
   const x = c.getContext('2d')!;
@@ -43,7 +52,11 @@ function signTex(text: string) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-export function buildStations(group: THREE.Group, meta: StationMeta, aniso: number) {
+export function buildStations(group: THREE.Group, meta: StationMeta, aniso: number, railY?: (x: number, z: number) => number | null): Platform[] {
+  const platforms: Platform[] = [];
+  const best = new Map<number, number>();
+  meta.canopies.forEach((c, i) => { const k = Math.round(c.c[0] / 500); if (!best.has(k) || c.L > meta.canopies[best.get(k)!].L) best.set(k, i); });
+  const mainSet = new Set(best.values());
   const pTex = platformTex(aniso);
   const sideMat = new THREE.MeshStandardMaterial({ color: 0x6f6b66, roughness: 0.9 });
   const roofTop = new THREE.MeshStandardMaterial({ color: 0x5d6360, roughness: 0.7, metalness: 0.3 });
@@ -56,7 +69,16 @@ export function buildStations(group: THREE.Group, meta: StationMeta, aniso: numb
   for (const cp of meta.canopies) {
     const ang = Math.atan2(-cp.d[1], cp.d[0]);
     const pw = Math.min(cp.W, 10), pl = cp.L + 16;
-    const top = cp.deck + 0.96;
+    // Bahnsteighöhe 0,96 m über der tatsächlichen Gleisoberfläche (Median entlang der Achse)
+    const ys: number[] = [];
+    if (railY) for (let u = -(cp.L + 16) / 2; u <= (cp.L + 16) / 2; u += 6) for (const w of [-1, 0, 1]) {
+      const y = railY(cp.c[0] + cp.d[0] * u - cp.d[1] * w * 3, cp.c[1] + cp.d[1] * u + cp.d[0] * w * 3); if (y !== null) ys.push(y);
+    }
+    ys.sort((a, b) => a - b);
+    const deckY = ys.length > 4 ? ys[Math.floor(ys.length * 0.75)] : cp.deck;
+    const top = deckY + 0.96;
+    cp.roof = Math.max(cp.roof, top + 3.4);
+    platforms.push({ x: cp.c[0], z: cp.c[1], dx: cp.d[0], dz: cp.d[1], len: pl, w: pw, top, name: stationName(cp.c[0]), main: mainSet.has(meta.canopies.indexOf(cp)) });
     const root = new THREE.Group();
     root.position.set(cp.c[0], 0, cp.c[1]);
     root.rotation.y = ang;
@@ -96,6 +118,16 @@ export function buildStations(group: THREE.Group, meta: StationMeta, aniso: numb
       sg.rotation.y = s > 0 ? 0 : Math.PI;
       root.add(sg);
     }
+    // Treppenabgang (Öffnung mit Geländer) bei u = -12 % der Bahnsteiglänge
+    const stairU = -pl * 0.12;
+    const hole = new THREE.Mesh(new THREE.BoxGeometry(6, 0.02, 2.2), new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.9 }));
+    hole.position.set(stairU, top + 0.012, 0); root.add(hole);
+    const steps = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.0), new THREE.MeshStandardMaterial({ map: stairTex(), roughness: 0.9 }));
+    steps.rotation.x = -Math.PI / 2; steps.position.set(stairU, top + 0.025, 0); root.add(steps);
+    const railM = new THREE.MeshStandardMaterial({ color: 0x9aa0a4, metalness: 0.7, roughness: 0.35 });
+    for (const sgn of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(6, 0.06, 0.06), railM); r.position.set(stairU, top + 1.0, sgn * 1.15); root.add(r);
+      for (const k of [-3, 0, 3]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.0, 0.06), railM); post.position.set(stairU + k * 0.95, top + 0.5, sgn * 1.15); root.add(post); } }
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.0, 2.3), railM); back.position.set(stairU + 3, top + 0.5, 0); root.add(back);
     // Bänke
     const bench = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.45, 0.5), new THREE.MeshStandardMaterial({ color: 0x8a3b2a, roughness: 0.6 }));
     for (let i = 0; i < n; i += 2) { const b = bench.clone(); b.position.set(-rl / 2 + (i + 0.5) * (rl / n) + 2.5, top + 0.225, 0); root.add(b); }
@@ -106,4 +138,5 @@ export function buildStations(group: THREE.Group, meta: StationMeta, aniso: numb
   cols.forEach((m, i) => im.setMatrixAt(i, m));
   im.castShadow = true;
   group.add(im);
+  return platforms;
 }

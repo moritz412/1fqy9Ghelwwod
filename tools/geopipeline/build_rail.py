@@ -77,6 +77,18 @@ def main():
     h = np.clip(h, 0.15, 9.0)
     m = inside.astype(float)
     h = np.where(inside, ndimage.gaussian_filter(h * m, 3) / np.maximum(ndimage.gaussian_filter(m, 3), 1e-3), 0.0)
+    # Bahnhöfe: Gleisbett unter den Bahnsteigen eben (Dachkonstruktionen/Hallen verfälschen das bDOM)
+    stf = os.path.join(OUT, "station.json")
+    if os.path.exists(stf):
+        for c in json.load(open(stf))["canopies"]:
+            dx, dz = c["d"]
+            u = (X - c["c"][0]) * dx + (Z - c["c"][1]) * dz
+            w = -(X - c["c"][0]) * dz + (Z - c["c"][1]) * dx
+            sel = inside & (np.abs(u) < c["L"] / 2 + 30) & (np.abs(w) < c["W"] / 2 + 10)
+            if sel.sum() > 10:
+                lvl = float(np.percentile(h[sel], 30))
+                h = np.where(sel, np.minimum(h, lvl + 0.3), h)
+                print("Bahnhof eben:", c["c"], round(lvl, 2))
     onstreet = contains_xy(street, E, Nn)
     bridge = inside & onstreet & (h > 2.5)
     # kleine Löcher in Brücken schließen, Einzelzellen entfernen

@@ -62,15 +62,17 @@ function carEmissive() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-interface Train { path: Path; s: number; v: number; dwell: number; stops: number[]; next: number; cars: THREE.Mesh[] }
+export interface Train { path: Path; s: number; v: number; dwell: number; stops: number[]; next: number; cars: THREE.Mesh[] }
 
 export class Trains {
   group = new THREE.Group();
-  private trains: Train[] = [];
+  trains: Train[] = [];
   private tmpA = new THREE.Vector3(); private tmpB = new THREE.Vector3();
 
-  constructor(tracks: number[][], stations: { c: [number, number] }[]) {
+  constructor(tracks: number[][], stations: { c: [number, number] }[], railY?: (x: number, z: number) => number | null) {
     if (!tracks?.length) return;
+    // Höhe der Gleise an die tatsächliche Viaduktoberfläche anpassen
+    if (railY) tracks = tracks.map(t => { const o = t.slice(); for (let i = 0; i < o.length; i += 3) { const y = railY(o[i], o[i + 2]); if (y !== null) o[i + 1] = y; } return o; });
     const side = carTexture(), em = carEmissive();
     const sideMat = new THREE.MeshStandardMaterial({ map: side, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.45, metalness: 0.2 });
     sideMat.onBeforeRender = () => { sideMat.emissiveIntensity = 0.15 + facadeUniforms.uNight.value * 0.6; };
@@ -105,7 +107,7 @@ export class Trains {
     dt = Math.min(dt, 0.1);
     const trainLen = CARS * (CAR + GAP);
     for (const t of this.trains) {
-      if (t.dwell > 0) { t.dwell -= dt; if (t.dwell <= 0) t.next = t.stops.findIndex(s => s > t.s + 1); }
+      if (t.dwell > 0) { t.dwell -= dt; if (t.dwell <= 0) t.next = t.stops.findIndex(s => s > t.s + 5); }
       else {
         const stop = t.next >= 0 ? t.stops[t.next] : Infinity;
         const dist = stop - t.s;

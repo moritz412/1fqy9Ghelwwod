@@ -10,7 +10,7 @@ import { HumanRenderer, randomLook, type Look, type Pose } from './world/humans'
 import { buildApartment, buildKiosk, buildStairwell, type Interior } from './world/interiors';
 import { label } from './world/textures';
 import { facadeUniforms } from './world/lod2';
-import { Trains } from './world/trains';
+import { Trains, type Train } from './world/trains';
 import { Traffic } from './sim/traffic';
 import { Pedestrians, pedDensity } from './sim/peds';
 import { Sky, dayOfYear } from './sim/sky';
@@ -48,6 +48,9 @@ class Game {
   humans!: HumanRenderer;
   interiors: Record<string, Interior> = {};
   trains!: Trains;
+  /** Index des Bahnsteigs, auf dem der Spieler steht (-1 = Straßenniveau). */
+  plat = -1;
+  riding: { t: Train; from: number } | null = null;
   input: Input;
   sound = new Sound();
   ui!: UI;
@@ -109,7 +112,7 @@ class Game {
     const high = settings.quality === 'high';
     this.world = buildWorld(this.data, settings.quality);
     this.outsideGroup.add(this.world.group);
-    this.trains = new Trains((this.data as any).station?.tracks ?? [], (this.data as any).station?.canopies ?? []);
+    this.trains = new Trains((this.data as any).station?.tracks ?? [], (this.data as any).station?.canopies ?? [], this.world.railY);
     this.outsideGroup.add(this.trains.group);
     this.scene.add(this.outsideGroup, this.dynamicGroup);
     this.sky = new Sky(this.scene, true, high ? 2048 : 1024);
@@ -306,6 +309,8 @@ class Game {
       }
     }
     if (this.place === 'outside') {
+      const sa = this.stationAction(px, pz);
+      if (sa || this.riding || this.plat >= 0) return sa;
       const h = this.exterior.house, k = this.exterior.kiosk;
       const bellX = h.x + h.tx * 0.95 + h.nx * 0.6, bellZ = h.z + h.tz * 0.95 + h.nz * 0.6;
       if (Math.hypot(bellX - px, bellZ - pz) < 0.75) return { label: 'Klingeln: Kowalski', run: () => this.ringBell() };
@@ -338,6 +343,92 @@ class Game {
       }
     }
     return null;
+  }
+
+  // ------------------------------------------------------------------ S-Bahn
+  /** Zugang Bahnsteig (Treppe im Empfangsgebäude bzw. am Bahnhof), Ein-/Aussteigen. */
+  stationAction(px: number, pz: number): { label: string; run: () => void } | null {
+    const P = this.world.platforms;
+    if (!P.length) return null;
+    if (this.riding) {
+      const t = this.riding.t;
+      if (t.dwell > 0.5) {
+        const c = t.cars[2].position;
+        const i = this.platformNear(c.x, c.z, 25);
+        if (i >= 0 && i !== this.riding.from) return { label: `Aussteigen: ${P[i].name}`, run: () => this.leaveTrain(i) };
+      }
+      return null;
+    }
+    if (this.plat >= 0) {
+      const p = P[this.plat];
+      // Zug am Bahnsteig?
+      for (const t of this.trains.trains) {
+        if (t.dwell < 2) continue;
+        for (const c of t.cars) if (c.visible && Math.hypot(c.position.x - px, c.position.z - pz) < 10) {
+          return { label: 'In die S-Bahn einsteigen', run: () => { this.riding = { t, from: this.plat }; this.plat = -1; this.ui.toast('S-Bahn Richtung ' + (t.path.pts[t.path.pts.length - 1].x > t.path.pts[0].x ? 'Zoologischer Garten' : 'Westkreuz') + '. Zurückbleiben bitte!', 3); } };
+        }
+      }
+      const u = (px - p.x) * p.dx + (pz - p.z) * p.dz;
+      if (Math.abs(u + p.len * 0.12) < 4) return { label: 'Treppe nach unten', run: () => this.exitPlatform(this.plat) };
+      return null;
+    }
+    // Straßenniveau: Treppenaufgang in der Nähe eines Bahnhofs
+    const ex = this.stationExits();
+    for (const e of ex) if (Math.hypot(e.x - px, e.z - pz) < 2.2) return { label: `Zum Bahnsteig (S ${P[e.i].name})`, run: () => this.enterPlatform(e.i) };
+    return null;
+  }
+  private _exits: { i: number; x: number; z: number }[] | null = null;
+  stationExits() {
+    if (this._exits) return this._exits;
+    const P = this.world.platforms;
+    this._exits = [];
+    for (let i = 0; i < P.length; i++) {
+      if (!P[i].main) continue;
+      // Charlottenburg: Treppe im Empfangsgebäude (Front zum Stuttgarter Platz)
+      if (P[i].name === 'Charlottenburg' && this.stationStairs) { this._exits.push({ i, ...this.stationStairs }); continue; }
+      // sonst: nächster Gehweg seitlich der Trasse
+      const p = P[i]; let found: { x: number; z: number } | null = null;
+      for (let r = 14; r < 80 && !found; r += 3) for (const sgn of [1, -1]) for (const along of [0, 0.3, -0.3]) {
+        const x = p.x + p.dx * along * p.len - p.dz * r * sgn, z = p.z + p.dz * along * p.len + p.dx * r * sgn;
+        if (!found && this.world.heightAt(x, z) > 0.1) found = { x, z };
+      }
+      if (found) this._exits.push({ i, ...found });
+    }
+    return this._exits;
+  }
+  get stationStairs() { return this.world.stationStairs; }
+  fadeDo(fn: () => void) {
+    const fade = $('fade'); fade.classList.add('on');
+    setTimeout(() => { fn(); this.vy = 0; setTimeout(() => fade.classList.remove('on'), 60); }, 300);
+  }
+  platformNear(x: number, z: number, maxD: number) {
+    let best = -1, bd = maxD;
+    this.world.platforms.forEach((p, i) => { const d = Math.hypot(p.x - x, p.z - z) - p.len / 2; if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
+  enterPlatform(i: number) {
+    const p = this.world.platforms[i];
+    this.fadeDo(() => {
+      this.plat = i;
+      const u = -p.len * 0.12, w = p.w / 2 - 2.2;
+      this.pos.set(p.x + p.dx * u - p.dz * w, p.top, p.z + p.dz * u + p.dx * w);
+      this.heading = Math.atan2(p.dx, p.dz); this.yaw = this.heading + Math.PI;
+      this.ui.toast(`S-Bahnhof ${p.name}`, 2.5);
+    });
+  }
+  exitPlatform(i: number) {
+    const e = this.stationExits().find(q => q.i === i) ?? this.stationExits()[0];
+    this.fadeDo(() => { this.plat = -1; if (e) this.pos.set(e.x, this.world.heightAt(e.x, e.z), e.z); });
+  }
+  leaveTrain(i: number) {
+    const p = this.world.platforms[i], c = this.riding!.t.cars[2].position;
+    this.riding = null; this.plat = i;
+    // auf die Bahnsteigseite neben dem Wagen
+    const rx = c.x - p.x, rz = c.z - p.z;
+    const u = rx * p.dx + rz * p.dz, w = -rx * p.dz + rz * p.dx;
+    const w2 = Math.sign(w) * (p.w / 2 - 1.2);
+    this.pos.set(p.x + u * p.dx - w2 * p.dz, p.top, p.z + u * p.dz + w2 * p.dx);
+    this.ui.toast(`${p.name}`, 2);
   }
 
   afterTalk(id: string) {
@@ -469,6 +560,14 @@ class Game {
 
   // ------------------------------------------------------------------ Bewegung
   movePlayer(dt: number) {
+    if (this.riding) {
+      // in der S-Bahn: Spieler fährt im dritten Wagen mit
+      const c = this.riding.t.cars[2];
+      if (!c.visible) { const i = this.platformNear(this.pos.x, this.pos.z, 2000); if (i >= 0) this.leaveTrain(i); else this.riding = null; return this.input.consume(); }
+      this.pos.set(c.position.x, c.position.y + 0.35, c.position.z);
+      this.speed = 0; this.vy = 0; this.grounded = true;
+      return this.input.consume();
+    }
     const [mx, my, sprintWanted] = this.input.move();
     const st = this.state;
     const v = st.d.vitals;
@@ -494,8 +593,15 @@ class Game {
     let nx = this.pos.x + Math.sin(this.heading) * this.speed * dt * (L > 0.01 ? 1 : 0);
     let nz = this.pos.z + Math.cos(this.heading) * this.speed * dt * (L > 0.01 ? 1 : 0);
     const col = this.place === 'outside' ? this.world.collision : this.interiors[this.place].collision;
-    [nx, nz] = col.resolve(nx, nz, 0.3);
-    if (this.place === 'outside') {
+    if (this.plat >= 0) {
+      // Bahnsteig: innerhalb der Bahnsteigfläche bleiben (Kante 0,5 m Abstand)
+      const p = this.world.platforms[this.plat];
+      const rx = nx - p.x, rz = nz - p.z;
+      const u = Math.max(-p.len / 2 + 0.6, Math.min(p.len / 2 - 0.6, rx * p.dx + rz * p.dz));
+      const w = Math.max(-p.w / 2 + 0.7, Math.min(p.w / 2 - 0.7, -rx * p.dz + rz * p.dx));
+      nx = p.x + u * p.dx - w * p.dz; nz = p.z + u * p.dz + w * p.dx;
+    } else [nx, nz] = col.resolve(nx, nz, 0.3);
+    if (this.place === 'outside' && this.plat < 0) {
       for (const o of this.traffic.obstacles()) {
         const ddx = nx - o.x, ddz = nz - o.z;
         if (Math.abs(ddx) > 8 || Math.abs(ddz) > 8) continue;
@@ -513,7 +619,7 @@ class Game {
     }
     this.pos.x = nx; this.pos.z = nz;
     // Springen / Boden
-    const ground = this.place === 'outside' ? this.world.heightAt(nx, nz) : 0;
+    const ground = this.plat >= 0 ? this.world.platforms[this.plat].top : this.place === 'outside' ? this.world.heightAt(nx, nz) : 0;
     const jumped = this.input.consume();
     if (jumped.jump && this.grounded && !this.ui.modal) { this.vy = 4.3; this.grounded = false; }
     this.vy -= 12 * dt;
@@ -553,9 +659,17 @@ class Game {
     const dist = Math.max(0.6, want * t - (t < 1 ? 0.35 : 0));
     const cam = tgt.clone().addScaledVector(dir, dist);
     if (inside) cam.y = Math.min(cam.y, (this.place === 'stairwell' ? 4.2 : this.place === 'kiosk' ? 3.2 : 3.4) - 0.2);
-    cam.y = Math.max(cam.y, (inside ? 0 : this.world.heightAt(cam.x, cam.z)) + 0.3);
+    cam.y = Math.max(cam.y, (inside ? 0 : this.plat >= 0 || this.riding ? this.pos.y : this.world.heightAt(cam.x, cam.z)) + 0.3);
     this.camera.position.copy(cam);
     this.camera.lookAt(tgt);
+    if (this.riding) {
+      // Verfolgerkamera schräg über dem Zug
+      const cs = this.riding.t.cars, a = cs[0].position, b = cs[cs.length - 1].position;
+      const d = a.clone().sub(b).setY(0).normalize(), c2 = cs[2].position;
+      const want = c2.clone().addScaledVector(d, -34).add(new THREE.Vector3(-d.z * 6, 9, d.x * 6));
+      if (this.camera.position.distanceTo(want) > 40) this.camera.position.copy(want); else this.camera.position.lerp(want, Math.min(1, dt * 3));
+      this.camera.lookAt(c2.x + d.x * 20, c2.y + 2, c2.z + d.z * 20);
+    }
     // Freie Kamera (Fotomodus/Tests): [px,py,pz, tx,ty,tz]
     if (this.freeCam) { const f = this.freeCam; this.camera.position.set(f[0], f[1], f[2]); this.camera.lookAt(f[3], f[4], f[5]); }
   }
@@ -605,7 +719,7 @@ class Game {
     // Menschen zeichnen
     this.humans.begin();
     const o = OUTFITS[st.d.outfit] ?? OUTFITS.alltag;
-    this.humans.draw({ x: this.pos.x, y: this.pos.y, z: this.pos.z, heading: this.heading, phase: this.phase, speed: this.speed, mode: !this.grounded ? 'jump' : this.speed > 0.2 ? 'walk' : 'idle' }, { skin: 0xe0b593, hair: 0x3b2a1e, top: o.top, bottom: o.bottom, shoes: o.shoes, height: 1, build: 1, hairStyle: 'short' });
+    if (!this.riding) this.humans.draw({ x: this.pos.x, y: this.pos.y, z: this.pos.z, heading: this.heading, phase: this.phase, speed: this.speed, mode: !this.grounded ? 'jump' : this.speed > 0.2 ? 'walk' : 'idle' }, { skin: 0xe0b593, hair: 0x3b2a1e, top: o.top, bottom: o.bottom, shoes: o.shoes, height: 1, build: 1, hairStyle: 'short' });
     for (const id of Object.keys(NPCS)) { const np = this.npcPose(id); if (np) this.humans.draw(np.pose, np.look); }
     if (outside) for (const p of this.peds.peds) if (p.alive) this.humans.draw(p.pose, p.look);
     if (this.shiftCust && this.place === 'kiosk') this.humans.draw({ x: 1.6, y: 0, z: -3.7, heading: Math.PI, phase: 0, speed: 0, mode: 'talk' }, this.shiftCust);

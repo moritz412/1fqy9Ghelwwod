@@ -392,9 +392,10 @@ function blueFront(p: Painter, x: number, y: number, w: number, h: number, key: 
   for (let i = 0; i < w / 0.9; i++) rect(p, x + i * 0.9 + 0.1, y + h - 0.48, 0.7, 0.4, '#3d4a58', 0.3); // Lüftungsgitter
 }
 
-export function buildStationHall(group: THREE.Group, buildings: AlkisB[], aniso: number) {
+export function buildStationHall(group: THREE.Group, buildings: AlkisB[], aniso: number): { x: number; z: number } | null {
   const idx = buildings.findIndex(b => b.a === 'Stuttgarter Platz 36');
-  if (idx < 0) return;
+  if (idx < 0) return null;
+  let stairs: { x: number; z: number } | null = null;
   const r: number[] = (buildings[idx] as any).r[0];
   const n = r.length / 2;
   const H = 5.2;
@@ -466,6 +467,8 @@ export function buildStationHall(group: THREE.Group, buildings: AlkisB[], aniso:
         p.c.fillStyle = '#1f8a3a'; p.c.beginPath(); p.c.arc((W * 0.82) * PX, (p.H - 4.15) * PX, 0.45 * PX, 0, Math.PI * 2); p.c.fill();
         p.c.fillStyle = '#fff'; p.c.font = `bold ${Math.round(0.65 * PX)}px Helvetica, Arial`; p.c.textAlign = 'center'; p.c.textBaseline = 'middle'; p.c.fillText('S', W * 0.82 * PX, (p.H - 4.13) * PX);
       });
+      const su = f.W * 0.3 + 1.8;
+      stairs = { x: f.L[0] + f.tx * su + e.nx * 1.0, z: f.L[1] + f.tz * su + e.nz * 1.0 };
       // Vordach (3 m tief) mit Lichtbändern und blauer Stirnkante
       const ang = Math.atan2(e.nx, e.nz);
       const mid = [(e.a[0] + e.b[0]) / 2 + e.nx * 1.55, (e.a[1] + e.b[1]) / 2 + e.nz * 1.55];
@@ -541,4 +544,5 @@ export function buildStationHall(group: THREE.Group, buildings: AlkisB[], aniso:
     roof.geometry.computeVertexNormals();
     group.add(roof);
   }
+  return stairs;
 }
