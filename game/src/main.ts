@@ -1,11 +1,12 @@
 // PROJECT BERLIN – Einstieg und Spielschleife.
 import * as THREE from 'three';
-import { GameState, newGame } from './core/state';
+import { GameState, newGame, euro } from './core/state';
+import { makeShift, payout, SHIFT, rng } from './content/shift';
 import { BARKS } from './content/dialogues';
 import { ITEMS } from './content/items';
 import { KIOSK_HOURS, NPCS, whereIs } from './content/npcs';
 import { buildWorld, loadWorld, type Built, type WorldData } from './world/world';
-import { HumanRenderer, type Look, type Pose } from './world/humans';
+import { HumanRenderer, randomLook, type Look, type Pose } from './world/humans';
 import { buildApartment, buildKiosk, buildStairwell, type Interior } from './world/interiors';
 import { label } from './world/textures';
 import { Traffic } from './sim/traffic';
@@ -70,6 +71,7 @@ class Game {
   fpsAcc = { t: 0, n: 0, fps: 0 };
   exterior: Record<string, { x: number; z: number; nx: number; nz: number; tx: number; tz: number }> = {};
   currentAction: { label: string; run: () => void } | null = null;
+  shiftCust: Look | null = null;
   lampLights: THREE.PointLight[] = [];
   lampPos: number[] = [];
   lampT = 0;
@@ -135,10 +137,26 @@ class Game {
     const col = this.world.collision;
     const doors: THREE.Matrix4[] = [];
     const d = new THREE.Object3D();
+    // Liegt ein Punkt in einem Gebäude? (Außenring, Bounding-Box-Vorfilter) – für die Türnormale nach außen
+    const boxes = this.data.buildings.map(b => { const r = b.r[0]; let a = 1e9, c = 1e9, e2 = -1e9, f = -1e9; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); e2 = Math.max(e2, r[i]); c = Math.min(c, r[i + 1]); f = Math.max(f, r[i + 1]); } return [a * 0.1, c * 0.1, e2 * 0.1, f * 0.1]; });
+    const inside = (x: number, z: number) => {
+      for (let k = 0; k < boxes.length; k++) {
+        const bb = boxes[k]; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue;
+        const r = this.data.buildings[k].r[0]; let ins = false;
+        for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+          const xi = r[i] * 0.1, zi = r[i + 1] * 0.1, xj = r[j] * 0.1, zj = r[j + 1] * 0.1;
+          if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) ins = !ins;
+        }
+        if (ins) return true;
+      }
+      return false;
+    };
     for (const e of this.data.points.entrances) {
       const w = col.nearestWall(e[0] * 0.1, e[1] * 0.1, 2.5);
       if (!w) continue;
-      d.position.set(w.px + w.nx * 0.04, 0.13, w.pz + w.nz * 0.04);
+      const outA = !inside(w.px + w.nx * 0.5, w.pz + w.nz * 0.5), outB = !inside(w.px - w.nx * 0.5, w.pz - w.nz * 0.5);
+      if (!outA && outB) { w.nx = -w.nx; w.nz = -w.nz; } else if (!outA && !outB) continue; // Innenhof-/Brandwand: keine Tür
+      d.position.set(w.px + w.nx * 0.06, 0.13, w.pz + w.nz * 0.06);
       d.rotation.set(0, Math.atan2(w.nx, w.nz), 0);
       d.updateMatrix();
       doors.push(d.matrix.clone());
@@ -316,7 +334,60 @@ class Game {
     return null;
   }
 
-  afterTalk(id: string) { if (id === 'hanne' && this.state.flag('quest.zeitung') === 'done' && !this.state.flag('quest.zeitung.toast')) { this.state.setFlag('quest.zeitung.toast'); this.ui.toast('Aufgabe erledigt: Eine Zeitung für Frau Kowalski (+5,00 €)', 4); this.sound.coin(); } }
+  afterTalk(id: string) {
+    if (id === 'murat' && this.state.flag('job.shift_go')) { this.state.setFlag('job.shift_go', false); this.runShift(); return; }
+    if (id === 'hanne' && this.state.flag('quest.zeitung') === 'done' && !this.state.flag('quest.zeitung.toast')) { this.state.setFlag('quest.zeitung.toast'); this.ui.toast('Aufgabe erledigt: Eine Zeitung für Frau Kowalski (+5,00 €)', 4); this.sound.coin(); } }
+
+  /** Aushilfsschicht im Kantkiosk: Ware einräumen, dann Kundschaft kassieren (siehe content/shift.ts). */
+  runShift() {
+    const st = this.state;
+    const sh = makeShift(st.day * 7919 + 17);
+    const r = rng(st.day * 31 + 5);
+    let correct = 0, possible = 0;
+    this.pos.set(1.9, 0, -5.7); this.heading = 0; this.yaw = -2.2; this.pitch = 0.3; this.vy = 0;
+    const priceList = 'Preise: ' + ['schrippe', 'kaffee', 'stulle', 'mate', 'wasser', 'zeitung'].map(i => `${ITEMS[i].name} ${euro(ITEMS[i].price)}`).join(' · ');
+    const done = () => {
+      this.shiftCust = null;
+      const p = payout(correct, possible);
+      st.transfer('business.kantkiosk', 'player.cash', p.wage + p.tips, `Lohn Aushilfe Kantkiosk (${correct}/${possible} richtig)`);
+      st.changeRelation('murat', p.relation);
+      st.remember('murat', 'worked_shift', 1);
+      st.setFlag('job.shifts', (Number(st.flag('job.shifts')) || 0) + 1);
+      if (st.d.objective === 'obj_shift') { st.d.objective = 'obj_explore'; st.emit('objective'); }
+      st.d.vitals.energy = Math.max(0, st.d.vitals.energy - 15);
+      this.sound.coin();
+      this.ui.menu('Murat', `${p.verdict} Hier: ${euro(p.wage)} Lohn plus ${euro(p.tips)} Trinkgeld. Bis morgen, wenn du willst.`, [{ label: `${euro(p.wage + p.tips)} einstecken`, fn: () => { this.pos.set(0.4, 0, -3.2); this.ui.toast(`Schicht geschafft: ${correct} von ${possible} richtig.`, 4); } }]);
+    };
+    const customer = (i: number) => {
+      if (i >= sh.customers.length) return done();
+      const c = sh.customers[i];
+      this.shiftCust = randomLook(r);
+      st.advance(SHIFT.minutesPerCustomer);
+      this.ui.menu(`Kundschaft ${i + 1}/${sh.customers.length}: ${c.name}`, `„${c.line}“\n${priceList}\nWas macht das zusammen?`, c.totalOptions.map(t => ({ label: euro(t), fn: () => {
+        possible++;
+        const ok = t === c.total; if (ok) correct++;
+        const head = ok ? 'Richtig.' : `Falsch, das macht ${euro(c.total)}.`;
+        if (c.paid === c.total) { this.ui.toast(`${head} Passend bezahlt.`, 2.5); if (ok) this.sound.coin(); return customer(i + 1); }
+        this.ui.menu(c.name, `${head} Die Kundschaft gibt dir ${euro(c.paid)}. Wie viel Wechselgeld?`, c.changeOptions.map(w => ({ label: euro(w), fn: () => {
+          possible++;
+          const ok2 = w === c.paid - c.total; if (ok2) { correct++; this.sound.coin(); }
+          this.ui.toast(ok2 ? '„Danke, schönen Tag!“' : `„Moment, ich krieg ${euro(c.paid - c.total)} zurück!“`, 2.5);
+          st.transfer('npc.kundschaft', 'business.kantkiosk', c.total, 'Verkauf Kantkiosk');
+          customer(i + 1);
+        } })));
+      } })));
+    };
+    const stock = (i: number) => {
+      if (i >= sh.stock.length) { st.advance(SHIFT.minutesStock); this.ui.menu('Murat', 'Ware ist drin. Jetzt kommt die Morgenkundschaft. Du kassierst, ich mach Kaffee.', [{ label: 'Bereit', fn: () => customer(0) }]); return; }
+      const s = sh.stock[i];
+      this.ui.menu(`Ware einräumen ${i + 1}/${sh.stock.length}`, `${s.what}. Wohin damit?`, s.options.map((o, k) => ({ label: o, fn: () => {
+        possible++;
+        if (k === s.correct) { correct++; this.ui.toast('Passt.', 1.5); } else this.ui.toast(`Murat: „Nee, das gehört: ${s.options[s.correct]}.“`, 3);
+        stock(i + 1);
+      } })));
+    };
+    stock(0);
+  }
 
   ringBell() {
     this.sound.bell();
@@ -346,7 +417,9 @@ class Game {
       }, 500);
     };
     const toMorning = ((8 * 60 - st.minuteOfDay) + 1440) % 1440 || 1440;
+    const toEarly = ((6 * 60 + 30 - st.minuteOfDay) + 1440) % 1440 || 1440;
     this.ui.menu('Bett', `Energie ${Math.round(st.d.vitals.energy)} %. Schlafen speichert das Spiel.`, [
+      ...(st.flag('job.murat_accepted') ? [{ label: `Wecker 6:30 Uhr, Schicht im Kiosk (${Math.round(toEarly / 60)} Std.)`, fn: () => sleep(toEarly) }] : []),
       { label: `Schlafen bis 8:00 Uhr (${Math.round(toMorning / 60)} Std.)`, fn: () => sleep(toMorning) },
       { label: 'Eine Stunde hinlegen', fn: () => sleep(60) },
       { label: 'Nur speichern', fn: () => this.ui.toast(this.save() ? 'Gespeichert.' : 'Speichern nicht möglich.') },
@@ -526,6 +599,7 @@ class Game {
     this.humans.draw({ x: this.pos.x, y: this.pos.y, z: this.pos.z, heading: this.heading, phase: this.phase, speed: this.speed, mode: !this.grounded ? 'jump' : this.speed > 0.2 ? 'walk' : 'idle' }, { skin: 0xe0b593, hair: 0x3b2a1e, top: o.top, bottom: o.bottom, shoes: o.shoes, height: 1, build: 1, hairStyle: 'short' });
     for (const id of Object.keys(NPCS)) { const np = this.npcPose(id); if (np) this.humans.draw(np.pose, np.look); }
     if (outside) for (const p of this.peds.peds) if (p.alive) this.humans.draw(p.pose, p.look);
+    if (this.shiftCust && this.place === 'kiosk') this.humans.draw({ x: 1.6, y: 0, z: -3.7, heading: Math.PI, phase: 0, speed: 0, mode: 'talk' }, this.shiftCust);
     this.humans.end();
 
     // Licht, Himmel, Nacht

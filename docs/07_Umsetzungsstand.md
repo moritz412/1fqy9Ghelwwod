@@ -40,7 +40,8 @@ Neu erzeugen: `python3 tools/geopipeline/build_world.py`. Die Rohdaten in `data/
 | Autoverkehr (Verkehrsfolgemodell, Ampeln, Einbahnstraßen, Busse) | IMPLEMENTIERT | einfaches Verhalten, keine Spurwechsel, keine Unfälle |
 | Passanten, abhängig von Tageszeit und Wochentag | IMPLEMENTIERT | |
 | NPCs mit Tagesablauf: Hanne (Nachbarin), Murat (Kiosk) | GETESTET | Unit-Tests für Dialoge und Tagesablauf |
-| Dialogsystem, Bedingungen und Effekte, Gedächtnis, Beziehung | GETESTET | 13 Unit-Tests |
+| Dialogsystem, Bedingungen und Effekte, Gedächtnis, Beziehung | GETESTET | 16 Unit-Tests insgesamt |
+| Aushilfsjob im Kantkiosk: tägliche Schicht ab 6:45 (Ware einräumen, kassieren, Wechselgeld), Lohn und Trinkgeld, Murat reagiert auf Pünktlichkeit und Leistung | GETESTET | Unit-Tests und ein kompletter Durchlauf über die Oberfläche |
 | Inventar, Geld (Bar/Konto), Einkauf, Kontoauszug | GETESTET | Kauf im Kiosk über die Oberfläche geprüft |
 | Handy: Karte, Tasche, Kontakte, Aufgaben, Bank, Speichern, Einstellungen | IMPLEMENTIERT | |
 | Speichern/Laden (localStorage, Versionierung) | GETESTET | Spielstände bleiben nur auf diesem Gerät, in diesem Browser |
@@ -50,6 +51,6 @@ Neu erzeugen: `python3 tools/geopipeline/build_world.py`. Die Rohdaten in `data/
 ## Bekannte Mängel
 
 - Gebäude sind Kubaturen mit Flachdach und prozeduraler Fassade; Dachformen und Hinterhöfe sind vereinfacht.
-- Türen an Hauseingängen sitzen nicht immer exakt in der Fassade.
+- Türen sitzen an den amtlichen Eingangspunkten, aber nicht immer an der optisch passenden Stelle der Fassade.
 - Passanten weichen Hindernissen nur einfach aus.
 - Auf dem iPad startet das Spiel mit der Qualitätsstufe „Niedrig“. Umstellen geht im Handy unter Einstellungen; die Änderung wirkt beim nächsten Start.

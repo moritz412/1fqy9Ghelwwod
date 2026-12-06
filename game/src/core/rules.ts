@@ -11,10 +11,12 @@ export type Condition =
   | { 'item.has': [string, number?] }
   | { 'money.atLeast': number }
   | { 'npc.met': string } | { 'npc.remembers': [string, string] }
-  | { 'vital.above': [string, number] };
+  | { 'vital.above': [string, number] }
+  | { 'flag.today': string };
 
 export type Effect =
   | { 'flag.set': [string, (number | string | boolean)?] }
+  | { 'flag.today': string }
   | { 'relation.change': [string, number] }
   | { 'memory.add': [string, string, number?] }
   | { 'item.add': [string, number?] } | { 'item.remove': [string, number?] }
@@ -49,6 +51,7 @@ export function evaluate(c: Condition | undefined, s: GameState): boolean {
     case 'npc.met': return (s.d.npcs[v]?.met ?? 0) > 0;
     case 'npc.remembers': return s.remembers(v[0], v[1]);
     case 'vital.above': return (s.d.vitals as any)[v[0]] > v[1];
+    case 'flag.today': return s.flag(v) === s.day;
     default: throw new Error(`Unbekannte Bedingung: ${k}`);
   }
 }
@@ -59,6 +62,7 @@ export function apply(effects: Effect[] | undefined, s: GameState) {
     const v: any = (e as any)[k];
     switch (k) {
       case 'flag.set': s.setFlag(v[0], v[1] ?? true); break;
+      case 'flag.today': s.setFlag(v, s.day); break;
       case 'relation.change': s.changeRelation(v[0], v[1]); break;
       case 'memory.add': s.remember(v[0], v[1], v[2] ?? 1); break;
       case 'item.add': s.addItem(v[0], v[1] ?? 1); break;
@@ -77,8 +81,8 @@ export function apply(effects: Effect[] | undefined, s: GameState) {
   }
 }
 
-const COND_KEYS = new Set(['all', 'any', 'not', 'flag', 'flag.eq', 'time.between', 'relation.atLeast', 'relation.below', 'item.has', 'money.atLeast', 'npc.met', 'npc.remembers', 'vital.above']);
-const EFFECT_KEYS = new Set(['flag.set', 'relation.change', 'memory.add', 'item.add', 'item.remove', 'objective.set', 'vital.change', 'time.advance', 'money.transfer']);
+const COND_KEYS = new Set(['all', 'any', 'not', 'flag', 'flag.eq', 'time.between', 'relation.atLeast', 'relation.below', 'item.has', 'money.atLeast', 'npc.met', 'npc.remembers', 'vital.above', 'flag.today']);
+const EFFECT_KEYS = new Set(['flag.set', 'relation.change', 'memory.add', 'item.add', 'item.remove', 'objective.set', 'vital.change', 'time.advance', 'money.transfer', 'flag.today']);
 
 /** Prüft Inhalte beim Laden und in den Tests. Gibt Fehlertexte zurück. */
 export function validateCondition(c: any, where: string, errs: string[]) {

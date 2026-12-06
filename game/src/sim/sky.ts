@@ -35,7 +35,7 @@ export class Sky {
   night = 0;
   private uni: { top: { value: THREE.Color }; horizon: { value: THREE.Color }; sunDir: { value: THREE.Vector3 }; sunCol: { value: THREE.Color }; stars: { value: number } };
 
-  constructor(private scene: THREE.Scene, shadows: boolean, shadowSize: number) {
+  constructor(private scene: THREE.Scene, private shadows: boolean, shadowSize: number) {
     this.sun = new THREE.DirectionalLight(0xffffff, 2);
     this.sun.castShadow = shadows;
     this.sun.shadow.mapSize.set(shadowSize, shadowSize);
@@ -76,6 +76,7 @@ export class Sky {
     this.sun.target.position.copy(focus);
     const warm = new THREE.Color(0xffb070), white = new THREE.Color(0xfff4e6), moon = new THREE.Color(0x8fa6d6);
     this.sun.color.copy(alt > -2 ? white.clone().lerp(warm, smooth(25, 2, alt)) : moon);
+    this.sun.castShadow = this.shadows && alt > -1; // Mondschatten: kaum sichtbar, aber Artefakte an Schaufenstern
     this.sun.intensity = alt > -2 ? 3.0 * smooth(-3, 14, alt) + 0.15 : 0.25;
     this.hemi.intensity = 0.75 + 0.85 * day;
     this.hemi.color.set(0xbfd4ff).lerp(new THREE.Color(0x56658a), this.night);

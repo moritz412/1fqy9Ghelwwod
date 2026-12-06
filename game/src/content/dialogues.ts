@@ -114,6 +114,8 @@ export const DIALOGUES: Record<string, DialogueDef> = {
     id: 'murat', npc: 'murat',
     entries: [
       { node: 'zeitung', prio: 60, cond: { all: [{ 'flag.eq': ['quest.zeitung', 'active'] }, { not: { 'item.has': ['zeitung'] } }] } },
+      { node: 'shift', prio: 80, cond: { all: [{ flag: 'job.murat_accepted' }, { 'time.between': ['06:45', '07:16'] }, { not: { 'flag.today': 'job.shift' } }] } },
+      { node: 'shift_late', prio: 79, cond: { all: [{ flag: 'job.murat_accepted' }, { 'time.between': ['07:16', '10:00'] }, { not: { 'flag.today': 'job.shift' } }] } },
       { node: 'job', prio: 50, cond: { all: [{ flag: 'hint.job_murat' }, { not: { flag: 'job.murat_offered' } }] } },
       { node: 'first', prio: 40, cond: { not: { 'npc.met': 'murat' } } },
       { node: 'regular', prio: 20, cond: { 'npc.remembers': ['murat', 'bought_something'] } },
@@ -158,7 +160,24 @@ export const DIALOGUES: Record<string, DialogueDef> = {
           { text: 'Ich überleg\'s mir.', next: 'job_maybe' },
         ],
       },
-      job_yes: { text: 'Sehr gut. Sieben Uhr, nicht viertel nach. Und jetzt: brauchst du was?', next: 'shop' },
+      job_yes: { text: 'Sehr gut. Sieben Uhr, nicht viertel nach. Und wenn\'s klappt, kannst du jeden Morgen kommen. Jetzt: brauchst du was?', effects: [{ 'objective.set': 'obj_shift' }], next: 'shop' },
+      shift: {
+        text: ['Pünktlich! Gefällt mir. Erst die Ware, dann die Kundschaft. Die Preise stehen auf dem Zettel an der Kasse.', 'Moin, Kollege. Gleiches Spiel wie immer: Ware rein, dann kassieren.'],
+        choices: [
+          { text: 'Los geht\'s.', effects: [{ 'flag.today': 'job.shift' }, { 'flag.set': ['job.shift_go', true] }, { 'item.add': ['kaffee'] }], next: 'shift_go' },
+          { text: 'Heute nicht, sorry.', effects: [{ 'flag.today': 'job.shift' }, { 'relation.change': ['murat', -3] }, { 'memory.add': ['murat', 'skipped_shift'] }], next: 'shift_skip' },
+        ],
+      },
+      shift_late: {
+        text: 'Sieben Uhr hab ich gesagt. Die Paletten stehen seit einer Stunde vor der Tür. Na komm, fang an.',
+        effects: [{ 'relation.change': ['murat', -2] }, { 'memory.add': ['murat', 'came_late'] }],
+        choices: [
+          { text: 'Tut mir leid. Los geht\'s.', effects: [{ 'flag.today': 'job.shift' }, { 'flag.set': ['job.shift_go', true] }], next: 'shift_go' },
+          { text: 'Heute nicht.', effects: [{ 'flag.today': 'job.shift' }, { 'relation.change': ['murat', -3] }, { 'memory.add': ['murat', 'skipped_shift'] }], next: 'shift_skip' },
+        ],
+      },
+      shift_go: { text: 'Hier, dein Kaffee. Und jetzt ran.', end: true },
+      shift_skip: { text: 'Dann mach ich\'s eben allein. Wie immer.', end: true },
       job_maybe: { text: 'Überleg nicht zu lange. Willst du was kaufen?', choices: [{ text: 'Ja, zeig mal.', next: 'shop' }, { text: 'Nein, danke.', next: 'bye' }] },
     },
   },
@@ -171,6 +190,7 @@ export const SHOPS: Record<string, { name: string; seller: string; account: stri
 export const OBJECTIVES: Record<string, string> = {
   obj_breakfast: 'Hol dir Frühstück im Kantkiosk nebenan.',
   obj_zeitung: 'Bring Frau Kowalski eine Zeitung aus dem Kantkiosk.',
+  obj_shift: 'Morgen ab 6:45 Uhr: Aushilfsschicht im Kantkiosk (Murat).',
   obj_explore: 'Erkunde die Gegend: Savignyplatz, Ku\'damm, Breitscheidplatz.',
 };
 

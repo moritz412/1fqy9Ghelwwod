@@ -5,6 +5,7 @@ import { GameState, migrate, newGame } from '../src/core/state';
 import { DIALOGUES, OBJECTIVES, SHOPS } from '../src/content/dialogues';
 import { ITEMS } from '../src/content/items';
 import { KIOSK_HOURS, NPCS, whereIs } from '../src/content/npcs';
+import { makeShift, payout } from '../src/content/shift';
 
 const first = () => 0; // deterministische Textvariante
 
@@ -128,5 +129,46 @@ describe('Speichern', () => {
   it('ungültige und zu neue Spielstände werden abgelehnt', () => {
     expect(() => migrate(null)).toThrow();
     expect(() => migrate({ ...newGame(), version: 99 })).toThrow();
+  });
+});
+
+describe('Aushilfsschicht Kantkiosk', () => {
+  it('Schicht wird pünktlich angeboten, einmal pro Tag, verspätet mit Abzug', () => {
+    const s = new GameState();
+    s.setFlag('job.murat_accepted');
+    s.d.minutes = 24 * 60 + 7 * 60; // Tag 2, 7:00
+    let r = new DialogueRunner(DIALOGUES.murat, s, first);
+    expect(r.start()!.text).toMatch(/Pünktlich|Kollege/);
+    r.choose(0);
+    expect(s.flag('job.shift_go')).toBe(true);
+    expect(evaluate({ 'flag.today': 'job.shift' }, s)).toBe(true);
+    expect(new DialogueRunner(DIALOGUES.murat, s, first).start()!.text).not.toMatch(/Pünktlich|Paletten/);
+    s.d.minutes += 1440 + 30; // nächster Tag, 7:30
+    expect(evaluate({ 'flag.today': 'job.shift' }, s)).toBe(false);
+    const rel = s.relation('murat');
+    r = new DialogueRunner(DIALOGUES.murat, s, first);
+    expect(r.start()!.text).toContain('Sieben Uhr hab ich gesagt');
+    expect(s.relation('murat')).toBe(rel - 2);
+  });
+  it('Schichtinhalt ist deterministisch und rechnerisch korrekt', () => {
+    const a = makeShift(42), b = makeShift(42);
+    expect(a).toEqual(b);
+    for (let seed = 0; seed < 200; seed++) {
+      const sh = makeShift(seed);
+      expect(sh.stock).toHaveLength(3);
+      for (const c of sh.customers) {
+        expect(c.total).toBe(c.items.reduce((x, i) => x + ITEMS[i].price, 0));
+        expect(c.paid).toBeGreaterThanOrEqual(c.total);
+        expect(c.totalOptions).toContain(c.total);
+        expect(c.changeOptions).toContain(c.paid - c.total);
+        expect(new Set(c.totalOptions).size).toBe(3);
+        expect(new Set(c.changeOptions).size).toBe(3);
+        expect(c.changeOptions.every(x => x >= 0 && Number.isInteger(x))).toBe(true);
+      }
+    }
+  });
+  it('Lohn: Grundlohn plus Trinkgeld, Beziehung je nach Leistung', () => {
+    expect(payout(13, 13)).toMatchObject({ wage: 2000, tips: 650, relation: 3 });
+    expect(payout(3, 13).relation).toBe(-2);
   });
 });
