@@ -154,7 +154,7 @@ class Game {
       return false;
     };
     // Fassaden zeichnet jetzt der Shader; echte Türen nur dort, wo man hinein kann
-    for (const e of [[0, -5], [-92, -5]]) {
+    for (const e of [[0, -5], [-44, -5]]) {
       const w = col.nearestWall(e[0] * 0.1, e[1] * 0.1, 2.5);
       if (!w) continue;
       const outA = !inside(w.px + w.nx * 0.5, w.pz + w.nz * 0.5), outB = !inside(w.px - w.nx * 0.5, w.pz - w.nz * 0.5);
@@ -175,7 +175,7 @@ class Game {
       return { x: w.px, z: w.pz, nx: w.nx, nz: w.nz, tx: -w.nz, tz: w.nx };
     };
     this.exterior.house = spot(0, -0.5);
-    this.exterior.kiosk = spot(-9.2, -0.5);
+    this.exterior.kiosk = spot(-4.4, -0.5);
     const h = this.exterior.house, k = this.exterior.kiosk;
     const add = (mesh: THREE.Mesh, at: typeof h, along: number, y: number, out: number) => {
       mesh.position.set(at.x + at.tx * along + at.nx * out, y, at.z + at.tz * along + at.nz * out);
@@ -186,8 +186,7 @@ class Game {
     add(new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.3), new THREE.MeshStandardMaterial({ map: label('103', '#1450a0', '#ffffff', 128, 96, 'bold 64px Helvetica, Arial, sans-serif') })), h, -1.0, 2.9, 0.06);
     add(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.5, 0.05), new THREE.MeshStandardMaterial({ color: 0xb8b2a4, metalness: 0.6, roughness: 0.3 })), h, 0.95, 1.4, 0.04);
     // Kantkiosk: Schild, Markise, beleuchtetes Schaufenster
-    add(new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.6), new THREE.MeshStandardMaterial({ map: label('KANTKIOSK', '#1f4d3f', '#f2e6c8'), emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.25, emissiveMap: label('KANTKIOSK', '#1f4d3f', '#f2e6c8') })), k, 0, 3.55, 0.08);
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.08, 1.3), new THREE.MeshStandardMaterial({ color: 0x2f6b52 }));
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.08, 1.3), new THREE.MeshStandardMaterial({ color: 0x2f6b52 }));
     awning.castShadow = true;
     add(awning, k, 0, 3.05, 0.65);
     awning.rotation.x = 0;

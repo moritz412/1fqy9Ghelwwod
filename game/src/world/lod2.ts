@@ -22,12 +22,15 @@ const OFFICE = ['#9aa3ab', '#b5b8b9', '#8f979e', '#c3c2bd', '#a7a9a6'];
 function hash(s: string) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
 const COMMON_VS = /* glsl */`
+#ifdef USE_NB
+attribute float aNb;
+#endif
 attribute vec4 aFac; attribute vec3 aCol;
-varying vec4 vFac; varying vec3 vCol; varying vec3 vWP; varying vec3 vWN;
+varying vec4 vFac; varying vec3 vCol; varying vec3 vWP; varying vec3 vWN; varying float vNb;
 `;
 const COMMON_FS = /* glsl */`
 uniform float uNight; uniform sampler2D uOrtho; uniform vec2 uOrthoO; uniform float uOrthoS;
-varying vec4 vFac; varying vec3 vCol; varying vec3 vWP; varying vec3 vWN;
+varying vec4 vFac; varying vec3 vCol; varying vec3 vWP; varying vec3 vWN; varying float vNb;
 float h21(vec2 p){ p = mod(p, 251.0); p = fract(p*vec2(0.1031, 0.1030) + 0.37); p += dot(p, p.yx+33.33); return fract((p.x+p.y)*p.x); }
 float vnoise(vec2 p){ p = mod(p, 1004.0); vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
@@ -45,6 +48,7 @@ vec3 fCol; float fGlass; vec3 fEmit; float fRough;
 void facade(){
   float style = floor(vFac.x*255.0+0.5); float seed = vFac.y; float fh = vFac.z*8.0; float flags = floor(vFac.w*255.0+0.5);
   bool roof = mod(flags, 2.0) > 0.5; bool shop = mod(floor(flags/2.0), 2.0) > 0.5;
+  bool party = mod(floor(flags/4.0), 2.0) > 0.5; bool cornice = mod(floor(flags/8.0), 2.0) > 0.5;
   vec3 n = normalize(vWN);
   fGlass = 0.0; fEmit = vec3(0.0); fRough = 0.9;
   if (roof || abs(n.y) > 0.6) {
@@ -62,6 +66,16 @@ void facade(){
   float nz = vnoise(vec2(u, v) * 1.7) * 0.06 * detail + vnoise(vec2(u, v) * 0.23) * 0.08;
   plaster *= 0.93 + nz - (1.0 - smoothstep(0.0, 6.0, v)) * 0.06;
   fCol = plaster;
+  if (cornice) { fCol = vCol * 1.08; fRough = 0.85; return; }
+  if (party) {
+    // Brandwand: fensterlos, verwittert, Spuren alter Nachbarhäuser
+    vec3 bw = mix(vCol * 0.78, vec3(0.6, 0.57, 0.52), 0.4);
+    float streak = vnoise(vec2(u * 0.7, v * 0.08)) * 0.18 + vnoise(vec2(u, v) * 0.35) * 0.1;
+    fCol = bw * (0.88 + streak);
+    float old = step(vNb + 0.3, v) * (1.0 - step(vNb + 9.0, v)) * step(0.6, h21(vec2(floor(u / 9.0), seed)));
+    fCol = mix(fCol, fCol * 0.86, old * 0.6);
+    return;
+  }
   float gfH = style < 0.5 ? 4.4 : style < 1.5 ? 3.0 : style < 2.5 ? 4.2 : 3.2;
   if (shop) gfH = max(gfH, 4.2);
   // ---------------- Erdgeschoss
@@ -177,7 +191,7 @@ function patch(m: THREE.MeshStandardMaterial, extraFs: string, body: string) {
     Object.assign(sh.uniforms, facadeUniforms, (m as any).userData.uniforms ?? {});
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + COMMON_VS)
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvFac = aFac; vCol = aCol; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvFac = aFac; vCol = aCol;\n#ifdef USE_NB\nvNb = aNb;\n#else\nvNb = 0.0;\n#endif\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + COMMON_FS + extraFs)
       .replace('#include <map_fragment>', body)
@@ -185,6 +199,7 @@ function patch(m: THREE.MeshStandardMaterial, extraFs: string, body: string) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmit;');
   };
   m.customProgramCacheKey = () => 'lod2facade' + extraFs.length;
+  if (extraFs === FACADE_FS) m.defines = { USE_NB: '' };
 }
 
 function orthoTex(url: string, aniso: number) {
@@ -244,16 +259,18 @@ export function buildLod2(group: THREE.Group, meta: Lod2Meta, buf: ArrayBuffer, 
   const meshes: THREE.Mesh[] = [];
   for (const ch of meta.chunks) {
     const n = ch.nv;
-    const pos = new Float32Array(n * 3), nrm = new Int8Array(n * 3), fa = new Uint8Array(n * 4), co = new Uint8Array(n * 3);
+    const pos = new Float32Array(n * 3), nrm = new Int8Array(n * 3), fa = new Uint8Array(n * 4), co = new Uint8Array(n * 3), nb = new Float32Array(n);
     for (let k = 0; k < n; k++) {
-      const off = (ch.v + k) * 12;
+      const off = (ch.v + k) * 14;
       pos[k * 3] = ch.o[0] + V.getInt16(off, true) / 10;
       pos[k * 3 + 1] = V.getInt16(off + 2, true) / 10;
       pos[k * 3 + 2] = ch.o[1] + V.getInt16(off + 4, true) / 10;
       const b = V.getUint16(off + 6, true);
       nrm[k * 3] = V.getInt8(off + 8); nrm[k * 3 + 1] = V.getInt8(off + 9); nrm[k * 3 + 2] = V.getInt8(off + 10);
-      const roof = V.getInt8(off + 11);
-      fa[k * 4] = fac[b * 4]; fa[k * 4 + 1] = fac[b * 4 + 1]; fa[k * 4 + 2] = fac[b * 4 + 2]; fa[k * 4 + 3] = fac[b * 4 + 3] | roof;
+      const fl = V.getInt8(off + 11);
+      nb[k] = V.getUint16(off + 12, true) / 10;
+      fa[k * 4] = fac[b * 4]; fa[k * 4 + 1] = fac[b * 4 + 1]; fa[k * 4 + 2] = fac[b * 4 + 2];
+      fa[k * 4 + 3] = fac[b * 4 + 3] | (fl & 1) | ((fl & 2) ? 4 : 0) | ((fl & 4) ? 8 : 0);
       co[k * 3] = col[b * 3]; co[k * 3 + 1] = col[b * 3 + 1]; co[k * 3 + 2] = col[b * 3 + 2];
     }
     const g = new THREE.BufferGeometry();
@@ -261,6 +278,7 @@ export function buildLod2(group: THREE.Group, meta: Lod2Meta, buf: ArrayBuffer, 
     g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
     g.setAttribute('aFac', new THREE.BufferAttribute(fa, 4, true));
     g.setAttribute('aCol', new THREE.BufferAttribute(co, 3, true));
+    g.setAttribute('aNb', new THREE.BufferAttribute(nb, 1));
     g.setIndex(new THREE.BufferAttribute(idxAll.slice(ch.i, ch.i + ch.ni), 1));
     g.computeBoundingSphere();
     const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });

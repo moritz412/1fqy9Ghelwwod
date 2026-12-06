@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Collision } from './collision';
 import * as T from './textures';
+import { buildLandmarks } from './landmarks';
 import { buildLod2, buildRail, loadBin, orthoGround, type Lod2Meta, type RailMeta } from './lod2';
 
 export interface WorldData {
@@ -250,6 +251,7 @@ export function buildWorld(data: WorldData, quality: 'low' | 'high'): Built {
   if (data.lod2 && data.lod2Bin) {
     for (const b of data.buildings) b.r.forEach(ring => collision.addRing(ring));
     buildLod2(group, data.lod2, data.lod2Bin, data.buildings, quality, aniso);
+    buildLandmarks(group, data.buildings, new Map(data.lod2.b.map(b => [b[0], b[1] / 10])), aniso);
     if (data.rail && data.railBin) buildRail(group, data.rail, data.railBin, collision, aniso);
   } else for (const b of data.buildings) {
     const h0 = hash(b.a + b.r[0][0] + ',' + b.r[0][1]);

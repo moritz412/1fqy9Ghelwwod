@@ -1,0 +1,330 @@
+// Handgemalte Fassaden für die Häuser rund um Kantstraße 103 (nach Fotos des Spielers nachgezeichnet,
+// keine Fotos als Textur). Ladennamen sind fiktiv. Die Grundrisse und Höhen kommen aus ALKIS/LoD2.
+import * as THREE from 'three';
+import type { AlkisB } from './lod2';
+import { facadeUniforms } from './lod2';
+
+const PX = 48; // Pixel pro Meter
+
+type Ctx = CanvasRenderingContext2D;
+interface Painter { W: number; H: number; c: Ctx; e: Ctx; r: Ctx; seed: number }
+
+function canvas(w: number, h: number) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function hsh(a: number, b: number) { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }
+
+/** Rechteck in Metern, y von unten. Malt Farbe, Leuchten (nachts) und Rauheit. */
+function rect(p: Painter, x: number, y: number, w: number, h: number, col: string, rough = 0.9, emit = '#000') {
+  const X = x * PX, Y = (p.H - y - h) * PX, Wd = w * PX, Hd = h * PX;
+  p.c.fillStyle = col; p.c.fillRect(X, Y, Wd, Hd);
+  p.e.fillStyle = emit; p.e.fillRect(X, Y, Wd, Hd);
+  const g = Math.round(rough * 255); p.r.fillStyle = `rgb(${g},${g},${g})`; p.r.fillRect(X, Y, Wd, Hd);
+}
+function grad(p: Painter, x: number, y: number, w: number, h: number, top: string, bot: string) {
+  const g = p.c.createLinearGradient(0, (p.H - y - h) * PX, 0, (p.H - y) * PX); g.addColorStop(0, top); g.addColorStop(1, bot);
+  p.c.fillStyle = g; p.c.fillRect(x * PX, (p.H - y - h) * PX, w * PX, h * PX);
+}
+function arch(p: Painter, x: number, y: number, w: number, h: number, col: string, rough = 0.9) {
+  // Rechteck mit Halbkreis oben (Loggia, Bogenfenster)
+  const path = (ctx: Ctx) => { ctx.beginPath(); const r = w / 2; ctx.moveTo(x * PX, (p.H - y) * PX); ctx.lineTo(x * PX, (p.H - y - h + r) * PX); ctx.arc((x + r) * PX, (p.H - y - h + r) * PX, r * PX, Math.PI, 0); ctx.lineTo((x + w) * PX, (p.H - y) * PX); ctx.closePath(); };
+  path(p.c); p.c.fillStyle = col; p.c.fill();
+  path(p.r); const g = Math.round(rough * 255); p.r.fillStyle = `rgb(${g},${g},${g})`; p.r.fill();
+  path(p.e); p.e.fillStyle = '#000'; p.e.fill();
+}
+function noise(p: Painter, x: number, y: number, w: number, h: number, a: number, n = 900) {
+  for (let i = 0; i < n; i++) {
+    const u = hsh(i, p.seed), v = hsh(p.seed, i * 1.3);
+    p.c.fillStyle = hsh(i * 2.1, v) > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
+    p.c.fillRect((x + u * w) * PX, (p.H - y - v * h) * PX, (0.3 + hsh(u, i) * 1.5) * PX, (0.2 + hsh(i, u) * 0.6) * PX);
+  }
+}
+/** Fenster mit Rahmen, Kreuz, Spiegelung; nachts zufällig beleuchtet. */
+function win(p: Painter, x: number, y: number, w: number, h: number, o: { frame?: string; cross?: boolean; sill?: string; archTop?: boolean; key: number } = { key: 0 }) {
+  const f = 0.08, frame = o.frame ?? '#eeeeea';
+  const lit = hsh(o.key, p.seed) > 0.55;
+  const warm = hsh(p.seed, o.key) > 0.5 ? '#ffc47a' : '#ffd9a0';
+  if (o.archTop) arch(p, x, y, w, h, frame, 0.5); else rect(p, x, y, w, h, frame, 0.5);
+  const gx = x + f, gy = y + f, gw = w - 2 * f, gh = h - 2 * f;
+  if (o.archTop) arch(p, gx, gy, gw, gh, '#4a5560', 0.12); else rect(p, gx, gy, gw, gh, '#4a5560', 0.12);
+  // Spiegelung von Himmel/Gegenhaus: oben heller, unten dunkler, Vorhang
+  p.c.save(); p.c.globalAlpha = 0.85; grad(p, gx, gy, gw, o.archTop ? gh - gw / 2 : gh, '#9fb0bf', '#3d464f'); p.c.restore();
+  if (hsh(o.key * 3.1, p.seed) > 0.4) { p.c.fillStyle = 'rgba(235,230,215,0.55)'; p.c.fillRect(gx * PX, (p.H - gy - gh) * PX, gw * 0.28 * PX, gh * 0.9 * PX); }
+  if (lit) { p.e.fillStyle = warm; p.e.fillRect(gx * PX, (p.H - gy - gh) * PX, gw * PX, gh * PX); }
+  if (o.cross !== false) {
+    rect(p, x + w / 2 - 0.04, gy, 0.08, gh, frame, 0.5);
+    rect(p, gx, y + h * 0.68, gw, 0.07, frame, 0.5);
+  }
+  if (o.sill) rect(p, x - 0.08, y - 0.1, w + 0.16, 0.1, o.sill);
+  // Laibungsschatten
+  p.c.fillStyle = 'rgba(0,0,0,0.22)'; p.c.fillRect(x * PX, (p.H - y - h) * PX, w * PX, 0.12 * PX); p.c.fillRect(x * PX, (p.H - y - h) * PX, 0.1 * PX, h * PX);
+}
+function sign(p: Painter, x: number, y: number, w: number, h: number, bg: string, fg: string, text: string, font = 'bold', glow = true) {
+  rect(p, x, y, w, h, bg, 0.6);
+  for (const [ctx, col] of [[p.c, fg], [p.e, glow ? fg : '#000']] as [Ctx, string][]) {
+    ctx.save(); ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `${font} ${Math.round(h * 0.62 * PX)}px Helvetica, Arial, sans-serif`;
+    const mw = ctx.measureText(text).width, s = Math.min(1, (w * 0.92 * PX) / mw);
+    ctx.translate((x + w / 2) * PX, (p.H - y - h / 2) * PX); ctx.scale(s, 1); ctx.fillText(text, 0, 0); ctx.restore();
+  }
+}
+/** Schaufenster: Innenraum mit Regalen und Ware, Spiegelung; nachts gedämpft beleuchtet. */
+function shopfront(p: Painter, x: number, y: number, w: number, h: number, frame: string, goods: string[], key: number) {
+  rect(p, x, y, w, h, frame, 0.4);
+  const panes = Math.max(2, Math.round(w / 1.8)), pw = (w - 0.1) / panes;
+  for (let i = 0; i < panes; i++) {
+    const px = x + 0.1 + i * pw, py = y + 0.4, ph = h - 0.55, gw = pw - 0.1;
+    rect(p, px, py, gw, ph, '#3a3633', 0.12, '#6e5a40');
+    // Deckenlicht
+    p.c.fillStyle = 'rgba(255,240,210,0.25)'; p.c.fillRect(px * PX, (p.H - py - ph) * PX, gw * PX, 0.25 * PX);
+    // Regalböden mit Ware
+    for (let sh = 0; sh < 4; sh++) {
+      const sy = py + 0.15 + sh * 0.55;
+      if (sy + 0.4 > py + ph) break;
+      rect(p, px + 0.05, sy, gw - 0.1, 0.04, '#7a746c', 0.5, '#3a3020');
+      let gx = px + 0.08;
+      for (let k = 0; gx < px + gw - 0.25; k++) {
+        const iw = 0.08 + hsh(k + key, sh + i * 4) * 0.16, ih = 0.12 + hsh(sh, k * 1.7 + key) * 0.26;
+        const c = goods[Math.floor(hsh(k, sh + i + key) * goods.length)];
+        rect(p, gx, sy + 0.04, iw, ih, c, 0.6);
+        p.e.fillStyle = 'rgba(90,70,45,1)'; p.e.fillRect(gx * PX, (p.H - sy - 0.04 - ih) * PX, iw * PX, ih * PX);
+        gx += iw + 0.03;
+      }
+    }
+    // Spiegelung (Gegenseite, Himmel)
+    grad(p, px, py, gw, ph, 'rgba(175,190,205,0.45)', 'rgba(60,66,72,0.15)');
+    p.c.fillStyle = 'rgba(255,255,255,0.08)';
+    p.c.beginPath(); p.c.moveTo((px + gw * 0.2) * PX, (p.H - py - ph) * PX); p.c.lineTo((px + gw * 0.45) * PX, (p.H - py - ph) * PX); p.c.lineTo((px + gw * 0.15) * PX, (p.H - py) * PX); p.c.lineTo((px - gw * 0.1) * PX, (p.H - py) * PX); p.c.fill();
+  }
+}
+
+function painter(W: number, H: number, seed: number): Painter & { cv: HTMLCanvasElement[] } {
+  const cv = [canvas(Math.round(W * PX), Math.round(H * PX)), canvas(Math.round(W * PX), Math.round(H * PX)), canvas(Math.round(W * PX), Math.round(H * PX))];
+  return { W, H, seed, c: cv[0].getContext('2d')!, e: cv[1].getContext('2d')!, r: cv[2].getContext('2d')!, cv };
+}
+
+// ---------------------------------------------------------------- Fassaden
+
+interface Extra { box: [number, number, number, number, number, number]; col: number; rough?: number; rail?: boolean }
+interface Facade { W: number; H: number; paint: (p: Painter) => void; extras: Extra[] }
+
+/** Kantstraße 103: hellgrauer Putz, zwei Achsen mit Loggien und Balkonplatten, Läden im Erdgeschoss. */
+function haus103(W: number, H: number): Facade {
+  const GF = 4.3, FL = 3.3, N = 5;
+  const loggias = [2.7, 8.9 + 1.0];
+  const pairs = [5.6, 13.2];
+  const extras: Extra[] = [];
+  return {
+    W, H, extras,
+    paint: p => {
+      rect(p, 0, 0, W, H, '#b3b5b6');
+      noise(p, 0, GF, W, H - GF, 0.035);
+      // leicht vortretender Mittelteil (Risalit) und Gesimse
+      rect(p, 7.4, GF, 5.2, H - GF - 0.9, '#bbbdbe');
+      for (let f = 0; f <= N; f++) rect(p, 0, GF + f * FL - 0.12, W, 0.12, f === 0 ? '#9ea0a2' : '#a9abac');
+      rect(p, 0, H - 1.2, W, 0.35, '#c6c7c7'); rect(p, 0, H - 0.85, W, 0.85, '#a5a7a8');
+      for (let f = 0; f < N; f++) {
+        const y = GF + f * FL;
+        for (const lx of loggias) {
+          // Loggia: Bogennische, dahinter Balkontür und Fenster
+          arch(p, lx - 1.35, y + 0.1, 2.7, FL - 0.35, '#7d8184');
+          p.c.fillStyle = 'rgba(0,0,0,0.25)'; p.c.fillRect((lx - 1.35) * PX, (p.H - y - FL + 0.3) * PX, 2.7 * PX, 0.5 * PX);
+          win(p, lx - 1.05, y + 0.25, 0.9, 2.3, { key: f * 10 + lx, cross: false });
+          win(p, lx + 0.15, y + 1.0, 0.9, 1.5, { key: f * 10 + lx + 1 });
+          extras.push({ box: [lx - 1.45, y + 0.02, 2.9, 0.16, 0.85, 0], col: 0x9c9ea0 });
+          extras.push({ box: [lx - 1.45, y + 0.18, 2.9, 0.95, 0.04, 0.83], col: 0x3a3d40, rail: true });
+        }
+        for (const px of pairs) {
+          win(p, px - 1.25, y + 0.95, 1.15, 1.75, { key: f * 7 + px, sill: '#9c9ea0' });
+          win(p, px + 0.1, y + 0.95, 1.15, 1.75, { key: f * 7 + px + 0.5, sill: '#9c9ea0' });
+        }
+        win(p, 16.0, y + 0.95, 0.75, 1.75, { key: f * 3 + 99, sill: '#9c9ea0', cross: false });
+      }
+      // Dachgeschoss: kleine Gauben-Fenster im Attikabereich
+      for (const x of [3.2, 6.0, 10.0, 13.0]) win(p, x, H - 0.75, 0.9, 0.6, { key: x * 13, cross: false });
+      // Erdgeschoss: dunkle Granitverkleidung, links Plattenladen, Mitte Hauseingang, rechts Kantkiosk
+      rect(p, 0, 0, W, GF, '#2d2f31', 0.5);
+      noise(p, 0, 0, W, GF, 0.05, 300);
+      shopfront(p, 0.5, 0.1, 7.2, 3.0, '#c9cbcc', ['#e0457a', '#45b8e0', '#f2d14b', '#ffffff', '#9a5ee0'], 1);
+      sign(p, 0.4, 3.25, 7.4, 0.7, '#b3121e', '#ffffff', 'HANBIT RECORDS · K-POP');
+      // Hauseingang (Tür selbst ist ein 3D-Objekt)
+      rect(p, 8.55, 0, 1.5, 3.1, '#1d1e20', 0.5);
+      rect(p, 8.55, 2.65, 1.5, 0.45, '#5a6068', 0.15);
+      shopfront(p, 10.8, 0.1, 5.8, 3.0, '#c9cbcc', ['#d9442b', '#f1c232', '#3b8b3b', '#ffffff', '#2d6fd6', '#a0522d'], 2);
+      sign(p, 10.7, 3.25, 6.0, 0.7, '#1f4d3f', '#f2e6c8', 'KANTKIOSK');
+      rect(p, 0, GF - 0.3, W, 0.3, '#8e9092');
+    },
+  };
+}
+
+/** Kantstraße 104: Jugendstil, blassgrün, Bogenloggien mit Ziergeländern, senkrechtes Hotelschild. */
+function haus104(W: number, H: number): Facade {
+  const GF = 4.4, FL = 3.45, N = 5;
+  const extras: Extra[] = [];
+  const lx = 13.6;
+  return {
+    W, H, extras,
+    paint: p => {
+      rect(p, 0, 0, W, H, '#cfd0a8');
+      noise(p, 0, GF, W, H - GF, 0.04);
+      for (let f = 0; f <= N; f++) rect(p, 0, GF + f * FL - 0.15, W, 0.15, '#b7b98d');
+      // Fugenputz im 1. OG
+      for (let k = 0; k < 6; k++) rect(p, 0, GF + k * 0.55, W, 0.04, '#bcbe95');
+      // Erker-/Loggiaachse mit Bögen
+      rect(p, lx - 1.9, GF, 3.8, H - GF - 1.4, '#c5c79c');
+      for (let f = 0; f < N; f++) {
+        const y = GF + f * FL;
+        arch(p, lx - 1.4, y + 0.15, 2.8, FL - 0.35, '#6f7151');
+        win(p, lx - 0.95, y + 0.3, 0.95, 2.4, { key: f * 11, cross: false, frame: '#e8e6d8' });
+        win(p, lx + 0.15, y + 0.95, 0.95, 1.75, { key: f * 11 + 1, frame: '#e8e6d8' });
+        if (f < 4) {
+          extras.push({ box: [lx - 1.5, y + 0.02, 3.0, 0.2, 0.75, 0], col: 0xb7b98d });
+          extras.push({ box: [lx - 1.5, y + 0.22, 3.0, 0.85, 0.12, 0.66], col: 0x8a8c58 });
+        }
+        for (const x of [1.4, 3.6, 6.0, 9.4, 16.0]) {
+          if (x === 6.0 && f < 3) continue; // Platz für das Hotelschild
+          win(p, x - 0.55, y + 0.95, 1.1, 1.85, { key: f * 5 + x, archTop: f === N - 1, frame: '#e8e6d8', sill: '#a9ab80' });
+          // Stuckverdachung
+          rect(p, x - 0.75, y + 2.88, 1.5, 0.14, '#b2b487');
+          p.c.fillStyle = '#a8aa7d'; p.c.beginPath(); p.c.arc(x * PX, (p.H - y - 3.05) * PX, 0.18 * PX, 0, Math.PI * 2); p.c.fill();
+        }
+      }
+      // senkrechtes Schild „HOTEL“
+      rect(p, 5.6, GF + 0.4, 0.8, 7.5, '#ece6d6', 0.6);
+      const letters = 'HOTEL';
+      for (let i = 0; i < 5; i++) sign(p, 5.65, GF + 6.5 - i * 1.45, 0.7, 1.3, '#ece6d6', '#d0306a', letters[i]);
+      // Hauptgesims, Attika mit Zierfeldern
+      rect(p, 0, H - 1.5, W, 0.25, '#e0e1c0'); rect(p, 0, H - 1.25, W, 1.25, '#c0c294');
+      for (let x = 0.6; x < W - 1; x += 2.4) rect(p, x, H - 1.0, 1.6, 0.7, '#b0b285');
+      // Erdgeschoss: Hoteleingang links, dunkler Laden rechts
+      rect(p, 0, 0, W, GF, '#6c6e58', 0.6);
+      rect(p, 1.2, 0, 2.2, 3.2, '#3b2d22', 0.5);
+      rect(p, 1.4, 0, 1.8, 2.9, '#5a4330', 0.4, '#3a2a10');
+      sign(p, 0.6, 3.4, 4.2, 0.6, '#2d4a3a', '#efe3b5', 'HOTEL AM KANT');
+      shopfront(p, 9.6, 0.1, 6.9, 3.0, '#141414', ['#e8e8e8', '#c0c0c0', '#d4af37', '#ffffff'], 3);
+      sign(p, 9.5, 3.2, 7.1, 1.0, '#111111', '#f4f4f4', 'Velmor', '600');
+      rect(p, 5.2, 0.4, 3.6, 2.7, '#8a8c6c');
+      win(p, 5.5, 0.9, 1.3, 1.9, { key: 77, frame: '#e8e6d8' }); win(p, 7.2, 0.9, 1.3, 1.9, { key: 78, frame: '#e8e6d8' });
+    },
+  };
+}
+
+/** Kantstraße 102: Neubau mit dunklen Faserzementplatten, quadratische Fenster, Bar im Erdgeschoss. */
+function haus102(W: number, H: number): Facade {
+  const GF = 4.0, FL = 3.1, N = 5;
+  return {
+    W, H, extras: [],
+    paint: p => {
+      rect(p, 0, 0, W, H, '#4a5057', 0.55);
+      // Plattenraster mit Fugen und Nieten
+      for (let y = GF; y < H; y += 1.03) rect(p, 0, y, W, 0.03, '#33383d');
+      for (let x = 0; x < W; x += 1.24) rect(p, x, GF, 0.03, H - GF, '#33383d');
+      for (let y = GF + 0.15; y < H; y += 1.03) for (let x = 0.15; x < W; x += 1.24) { rect(p, x, y, 0.04, 0.04, '#8c949b', 0.3); rect(p, x + 0.94, y, 0.04, 0.04, '#8c949b', 0.3); }
+      for (let i = 0; i < 160; i++) { const x = hsh(i, 5) * W, y = GF + hsh(5, i) * (H - GF); rect(p, Math.floor(x / 1.24) * 1.24 + 0.03, Math.floor((y - GF) / 1.03) * 1.03 + GF + 0.03, 1.21, 1.0, `rgba(${hsh(i, 1) > 0.5 ? '255,255,255' : '0,0,0'},0.04)`, 0.55); }
+      for (let f = 0; f < N; f++) {
+        const y = GF + f * FL;
+        for (const [x, w] of [[0.7, 0.55], [2.4, 1.6], [5.4, 1.6], [8.6, 0.55], [10.6, 1.6], [13.8, 1.6]] as [number, number][]) {
+          rect(p, x - 0.12, y + 0.85, w + 0.24, 1.75, '#2a2e32', 0.5);
+          win(p, x, y + 0.95, w, 1.55, { key: f * 9 + x, frame: '#22262a', cross: w > 1 });
+        }
+      }
+      // Dachterrasse mit Glasbrüstung
+      rect(p, 0, H - 0.5, W, 0.5, '#3c4147', 0.5);
+      // Erdgeschoss: blaue Kleinmosaikfliesen, Bar
+      rect(p, 0, 0, W, GF, '#1d3346', 0.35);
+      for (let y = 0; y < GF; y += 0.1) rect(p, 0, y, W, 0.012, '#15283a', 0.35);
+      for (let x = 0; x < W; x += 0.1) rect(p, x, 0, 0.012, GF, '#15283a', 0.35);
+      rect(p, 0.5, 0, 1.3, 2.6, '#2a2c2e', 0.4); // Hauseingang 102
+      sign(p, 0.45, 2.75, 0.5, 0.32, '#1450a0', '#ffffff', '102', 'bold', false);
+      shopfront(p, 2.6, 0.1, 9.6, 2.7, '#101418', ['#3a7bd5', '#e04040', '#f0f0f0'], 4);
+      sign(p, 2.6, 3.0, 9.6, 0.6, '#0e1a24', '#6fd3e6', 'NACHTSCHICHT · BAR');
+      shopfront(p, 13.0, 0.1, 3.6, 2.7, '#101418', ['#6aa84f', '#ffffff'], 5);
+    },
+  };
+}
+
+// ---------------------------------------------------------------- Aufbau
+
+const DEFS: { addr: string; build: (W: number, H: number) => Facade }[] = [
+  { addr: 'Kantstraße 102', build: haus102 },
+  { addr: 'Kantstraße 103', build: haus103 },
+  { addr: 'Kantstraße 104', build: haus104 },
+];
+
+/** Straßenseitige Kante eines Grundrisses (Dezimeter-Ring): die längste nach außen zur Straße (-z) zeigende Kante. */
+function frontEdge(r: number[], dir: [number, number]) {
+  const n = r.length / 2;
+  let best: { a: [number, number]; b: [number, number]; n: [number, number]; s: number } | null = null;
+  const inside = (x: number, z: number) => {
+    let ins = false;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const xi = r[i * 2] * 0.1, zi = r[i * 2 + 1] * 0.1, xj = r[j * 2] * 0.1, zj = r[j * 2 + 1] * 0.1;
+      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) ins = !ins;
+    }
+    return ins;
+  };
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const a: [number, number] = [r[i * 2] * 0.1, r[i * 2 + 1] * 0.1], b: [number, number] = [r[j * 2] * 0.1, r[j * 2 + 1] * 0.1];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 6) continue;
+    let nx = (b[1] - a[1]) / L, nz = -(b[0] - a[0]) / L;
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    if (inside(mx + nx * 0.4, mz + nz * 0.4)) { nx = -nx; nz = -nz; }
+    const s = (nx * dir[0] + nz * dir[1]) * L;
+    if (!best || s > best.s) best = { a, b, n: [nx, nz], s };
+  }
+  return best!;
+}
+
+export function buildLandmarks(group: THREE.Group, buildings: AlkisB[], heights: Map<number, number>, aniso: number) {
+  for (const def of DEFS) {
+    const idx = buildings.findIndex(b => b.a === def.addr);
+    if (idx < 0) continue;
+    const e = frontEdge((buildings[idx] as any).r[0], [0, -1]);
+    const [nx, nz] = e.n;
+    // Betrachter blickt auf die Fassade: links ist die Kante mit kleinerer Rechts-Koordinate
+    const rx = nz, rz = -nx;
+    const [L, R] = e.a[0] * rx + e.a[1] * rz < e.b[0] * rx + e.b[1] * rz ? [e.a, e.b] : [e.b, e.a];
+    const W = Math.hypot(R[0] - L[0], R[1] - L[1]);
+    const H = heights.get(idx) ?? 20;
+    const fac = def.build(W, H);
+    const p = painter(W, H, idx);
+    fac.paint(p);
+    const tex = p.cv.map((c, i) => { const t = new THREE.CanvasTexture(c); t.anisotropy = aniso; if (i === 0 || i === 1) t.colorSpace = THREE.SRGBColorSpace; return t; });
+    const mat = new THREE.MeshStandardMaterial({ map: tex[0], emissiveMap: tex[1], emissive: 0xffffff, emissiveIntensity: 0, roughnessMap: tex[2], roughness: 1, metalness: 0 });
+    const off = 0.05;
+    const tx = (R[0] - L[0]) / W, tz = (R[1] - L[1]) / W;
+    const P = (u: number, y: number, o: number) => [L[0] + tx * u + nx * (off + o), y, L[1] + tz * u + nz * (off + o)];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([...P(0, 0, 0), ...P(W, 0, 0), ...P(W, H, 0), ...P(0, H, 0)], 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute([nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz], 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const mesh = new THREE.Mesh(g, mat);
+    mat.side = THREE.DoubleSide;
+    mesh.receiveShadow = true;
+    mesh.onBeforeRender = () => { mat.emissiveIntensity = facadeUniforms.uNight.value * 1.1; };
+    group.add(mesh);
+    // Balkone, Geländer
+    const railTex = (() => {
+      const c = canvas(128, 64), x = c.getContext('2d')!;
+      x.clearRect(0, 0, 128, 64); x.fillStyle = '#fff';
+      x.fillRect(0, 0, 128, 6); x.fillRect(0, 58, 128, 6);
+      for (let i = 0; i < 128; i += 10) x.fillRect(i, 0, 3, 64);
+      const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; return t;
+    })();
+    for (const ex of fac.extras) {
+      const [u, y, w, h, d, o] = ex.box;
+      const geo = new THREE.BoxGeometry(w, h, ex.rail ? 0.03 : d);
+      const m = ex.rail
+        ? new THREE.MeshStandardMaterial({ color: ex.col, map: railTex.clone(), alphaTest: 0.5, transparent: false, side: THREE.DoubleSide, metalness: 0.5, roughness: 0.5 })
+        : new THREE.MeshStandardMaterial({ color: ex.col, roughness: ex.rough ?? 0.85 });
+      if (ex.rail) { m.map!.repeat.set(w * 1.2, 1); m.map!.needsUpdate = true; }
+      const b = new THREE.Mesh(geo, m);
+      const c = P(u + w / 2, y + h / 2, (ex.rail ? o : d / 2));
+      b.position.set(c[0], c[1], c[2]);
+      b.rotation.y = Math.atan2(nx, nz);
+      b.castShadow = true; b.receiveShadow = true;
+      group.add(b);
+    }
+  }
+}
