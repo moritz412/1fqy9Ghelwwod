@@ -1,0 +1,35 @@
+{
+  "name": "eisenwall",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "tsc --noEmit",
+    "preview": "vite preview"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/moritz412/1fqy9Ghelwwod.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/moritz412/1fqy9Ghelwwod/issues"
+  },
+  "homepage": "https://github.com/moritz412/1fqy9Ghelwwod#readme",
+  "dependencies": {
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.170.0",
+    "typescript": "^7.0.2",
+    "vite": "^5.4.21"
+  },
+  "private": true,
+  "type": "module"
+}
