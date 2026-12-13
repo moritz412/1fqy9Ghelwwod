@@ -1,9 +1,10 @@
-import '@fontsource/cinzel/600.css';
-import '@fontsource/cinzel/800.css';
-import '@fontsource/alegreya-sans/400.css';
-import '@fontsource/alegreya-sans/700.css';
-import '@fontsource/ibm-plex-mono/400.css';
-import '@fontsource/ibm-plex-mono/600.css';
+import '@fontsource/cinzel/latin-600.css';
+import '@fontsource/cinzel/latin-800.css';
+import '@fontsource/alegreya-sans/latin-400.css';
+import '@fontsource/alegreya-sans/latin-700.css';
+import '@fontsource/alegreya-sans/latin-400-italic.css';
+import '@fontsource/ibm-plex-mono/latin-400.css';
+import '@fontsource/ibm-plex-mono/latin-600.css';
 import './style.css';
 import { BMAP, ENEMIES } from './data/defs';
 import { LORE } from './data/events';
@@ -475,5 +476,11 @@ try {
   }
 } catch { /* ignorieren */ }
 
-(window as any).__app = new App();
+try {
+  (window as any).__app = new App();
+} catch (e) {
+  console.error(e);
+  const m = document.getElementById('menu')!;
+  m.innerHTML = `<div class="screen" style="background-image:url(art/nacht.webp)"><div class="logpage"><h1>Der Kessel bleibt kalt</h1><p>Eisenwall braucht 3D-Grafik (WebGL), die in diesem Browser gerade nicht verfügbar ist. Bitte in Safari auf dem iPad oder in einem aktuellen Desktop-Browser öffnen.</p></div></div>`;
+}
 void icon; void DEFAULT_SETTINGS;
