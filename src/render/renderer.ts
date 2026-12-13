@@ -267,12 +267,13 @@ export class Renderer {
 
   buildNature() {
     const g = this.g, s = this.size;
-    const trees: number[] = [], dead: number[] = [], rocks: number[] = [], coal: number[] = [], iron: number[] = [], ruins: number[] = [];
+    const trees: number[] = [], dead: number[] = [], rocks: number[] = [], cliffs: number[] = [], coal: number[] = [], iron: number[] = [], ruins: number[] = [];
     const rnd = (i: number, k: number) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
     for (let i = 0; i < s * s; i++) {
       const t = g.map.tiles[i];
       if (t === T.FOREST) { trees.push(i); if (rnd(i, 3) < 0.35) trees.push(-i - 1); }
       else if (t === T.ROCK && rnd(i, 1) < 0.75) rocks.push(i);
+      else if (t === T.CLIFF) cliffs.push(i);
       else if (t === T.COAL && rnd(i, 2) < 0.6) coal.push(i);
       else if (t === T.IRON && rnd(i, 2) < 0.6) iron.push(i);
       else if (t === T.RUINS && rnd(i, 4) < 0.35) ruins.push(i);
@@ -298,6 +299,7 @@ export class Renderer {
     this.inst.trees = mk(trees, treeGeo(), this.matBody, [0.8, 1.35]);
     mk(dead, deadTreeGeo(), this.matBody, [0.7, 1.1]);
     mk(rocks, rockGeo(), this.matBody, [0.7, 1.3]);
+    mk(cliffs, rockGeo(0x4a4640), this.matBody, [1.5, 2.3]);
     mk(coal, rockGeo(0x1f1e1c), this.matBody, [0.5, 0.9]);
     mk(iron, rockGeo(0x6e4630), this.matBody, [0.5, 0.9]);
     const rg = ruinGeo();

@@ -10,7 +10,7 @@ export interface MapData {
 }
 
 /** Erzeugt eine Karte der Ödmark. Mitte ist der Landeplatz. */
-export function generateMap(size: number, seed: number): MapData {
+export function generateMap(size: number, seed: number, style = ''): MapData {
   const rng = new RNG(seed);
   const n1 = makeNoise(seed), n2 = makeNoise(seed + 17), n3 = makeNoise(seed + 91), n4 = makeNoise(seed + 333);
   const tiles = new Uint8Array(size * size);
@@ -20,7 +20,7 @@ export function generateMap(size: number, seed: number): MapData {
 
   // Fluss: geschwungene Linie quer über die Karte, nicht durch die Mitte
   const riverSide = rng.chance(0.5) ? 1 : -1;
-  const riverOff = riverSide * rng.range(22, 34) * (size / 192);
+  const riverOff = style === 'bruecke' ? riverSide * 13 : riverSide * rng.range(22, 34) * (size / 192);
   const riverAmp = rng.range(6, 14);
   const riverFreq = rng.range(0.02, 0.04);
   const vertical = rng.chance(0.5);
@@ -88,7 +88,58 @@ export function generateMap(size: number, seed: number): MapData {
     stamp(p.x, p.y, rng.range(2.5, 4), T.RUINS, 0.8);
     ruins.push({ x: p.x, y: p.y, looted: false });
   }
-  // Ufer-Wiese um Wasser in Startnähe (Brunnen/Fischer)
+  // ---------- Kartenstile der Kampagne ----------
+  const set = (x: number, y: number, t: number) => { if (x >= 2 && y >= 2 && x < size - 2 && y < size - 2) tiles[y * size + x] = t; };
+  if (style === 'plateau') {
+    // Klippenring mit vier Rampen: natürliche Engpässe
+    const R = size * 0.27;
+    const ramps = [0, 1, 2, 3].map(k => k * Math.PI / 2 + rng.range(-0.5, 0.5));
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const d = Math.hypot(x - c, y - c);
+      if (d < R - 1.2 || d > R + 1.8) continue;
+      const a = Math.atan2(y - c, x - c);
+      const onRamp = ramps.some(r => Math.abs(Math.atan2(Math.sin(a - r), Math.cos(a - r))) * d < 2.6);
+      set(x, y, onRamp ? T.DIRT : T.CLIFF);
+    }
+  }
+  if (style === 'kohletal') {
+    // Tal mit Klippenwänden, weite Kohleflöze, wenig Wasser
+    const vert = rng.chance(0.5);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const across = vert ? x - c : y - c, along = vert ? y : x;
+      const wall = size * 0.2 + Math.sin(along * 0.05 + seed) * 4;
+      const gap = Math.sin(along * 0.09 + seed * 0.3) > 0.82;
+      if (Math.abs(Math.abs(across) - wall) < 1.6 && !gap) set(x, y, T.CLIFF);
+      const i = y * size + x;
+    }
+    for (let k = 0; k < Math.round(8 * s * s); k++) { const p = ringPoint(14, size * 0.3); stamp(p.x, p.y, rng.range(2.5, 4), T.COAL); }
+  }
+  if (style === 'bruecke') {
+    // Furten über den Fluss
+    for (let k = 0; k < 3; k++) {
+      const along = Math.round(c + (k - 1) * size * 0.3);
+      for (let a = -2; a <= 2; a++) for (let off = -12; off <= 12; off++) {
+        const rc = riverOff + Math.sin((along + a) * riverFreq + seed) * riverAmp + Math.sin((along + a) * riverFreq * 2.7) * riverAmp * 0.3;
+        const acr = Math.round(c + rc + off * 0.5);
+        const [x, y] = vertical ? [acr, along + a] : [along + a, acr];
+        if (tiles[y * size + x] === T.WATER) set(x, y, T.DIRT);
+      }
+    }
+  }
+  if (style === 'stadt') {
+    // Straßenraster und viele Ruinen voller Aetherit
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const d = Math.hypot(x - c, y - c);
+      if (d < 18) continue;
+      if ((x % 16 === 0 || y % 16 === 0) && tiles[y * size + x] !== T.WATER) set(x, y, T.DIRT);
+    }
+    for (let k = 0; k < Math.round(10 * s * s); k++) {
+      const p = ringPoint(size * 0.14, size * 0.46);
+      stamp(p.x, p.y, rng.range(2.5, 4.5), T.RUINS, 0.85);
+      ruins.push({ x: p.x, y: p.y, looted: false });
+    }
+  }
+  if (style) for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (Math.hypot(x - c, y - c) < 9) tiles[y * size + x] = Math.hypot(x - c, y - c) < 6 ? T.DIRT : T.GRASS;
   return { size, tiles, height, seed, ruins };
 }
 

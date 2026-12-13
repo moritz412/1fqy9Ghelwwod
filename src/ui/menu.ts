@@ -17,10 +17,10 @@ export interface MenuApi {
 
 export const CAMPAIGN = [
   { name: 'Landeplatz', text: 'Die Luftschiffe setzen in der Ödmark auf. Lerne Kern, Rohstoffe, Mauern und Türme kennen. Eine Welle-Richtung.', s: { size: 128, days: 30, density: 0.7, startPop: 80, laws: true, seed: 1891 } },
-  { name: 'Das Kohletal', text: 'Kohle liegt offen im Tal, Wasser ist knapp. Ein Kessel, der nie erkaltet.', s: { size: 160, days: 45, density: 0.9, startPop: 80, laws: true, seed: 2207 } },
-  { name: 'Die Brücke', text: 'Ein Fluss teilt die Karte. Zwei Fronten, eine Kolonie.', s: { size: 192, days: 60, density: 1, startPop: 90, laws: true, seed: 3313 } },
-  { name: 'Die tote Stadt', text: 'Ruinen voller Aetherit – und voller Befallener.', s: { size: 192, days: 70, density: 1.2, startPop: 90, laws: true, seed: 4471 } },
-  { name: 'Hochplateau', text: 'Wenig Platz, steile Klippen, Nebelkrähen.', s: { size: 160, days: 75, density: 1.3, startPop: 100, laws: true, seed: 5519 } },
+  { name: 'Das Kohletal', text: 'Kohle liegt offen im Tal, Wasser ist knapp. Ein Kessel, der nie erkaltet.', s: { size: 160, days: 45, density: 0.9, startPop: 80, laws: true, map: 'kohletal', seed: 2207 } },
+  { name: 'Die Brücke', text: 'Ein Fluss teilt die Karte. Zwei Fronten, eine Kolonie.', s: { size: 192, days: 60, density: 1, startPop: 90, laws: true, map: 'bruecke', seed: 3313 } },
+  { name: 'Die tote Stadt', text: 'Ruinen voller Aetherit – und voller Befallener.', s: { size: 192, days: 70, density: 1.2, startPop: 90, laws: true, map: 'stadt', seed: 4471 } },
+  { name: 'Hochplateau', text: 'Wenig Platz, steile Klippen, Nebelkrähen.', s: { size: 160, days: 75, density: 1.3, startPop: 100, laws: true, map: 'plateau', seed: 5519 } },
   { name: 'Die letzte Zuflucht', text: 'Alle Systeme, die härteste Flut.', s: { size: 192, days: 80, density: 1.5, startPop: 100, laws: true, seed: 6661 } },
 ];
 
@@ -32,7 +32,7 @@ export class Menu {
   hide() { this.root.classList.add('hidden'); }
 
   frame(inner: string, bg = 'nacht') {
-    this.root.innerHTML = `<div class="bg" style="background-image:url(art/${bg}.webp)"></div><div class="shade"></div><div class="mist"></div>${inner}<div class="ver">Eisenwall · Prototyp 0.1 · Überleben-Modus</div>`;
+    this.root.innerHTML = `<div class="bg" style="background-image:url(art/${bg}.webp)"></div><div class="shade"></div><div class="mist"></div>${inner}<div class="ver">Eisenwall · Prototyp 0.3 · Überleben-Modus</div>`;
   }
 
   title() {

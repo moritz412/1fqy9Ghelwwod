@@ -11,6 +11,8 @@ export interface Settings {
   mode: 'survival' | 'campaign';
   size: number; days: number; density: number; startPop: number; laws: boolean; seed: number;
   smartPause: boolean;
+  /** Kartenstil der Kampagne */
+  map?: string;
 }
 export const DEFAULT_SETTINGS: Settings = { mode: 'survival', size: 192, days: 80, density: 1, startPop: 80, laws: true, seed: 1891, smartPause: true };
 
@@ -103,7 +105,7 @@ export class Game {
   constructor(settings: Settings) {
     this.settings = { ...settings };
     this.rng = new RNG(settings.seed * 7 + 3);
-    this.map = generateMap(settings.size, settings.seed);
+    this.map = generateMap(settings.size, settings.seed, settings.map ?? '');
     this.size = this.map.size;
     const N = this.size * this.size;
     this.occ = new Int32Array(N);
