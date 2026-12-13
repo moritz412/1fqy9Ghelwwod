@@ -194,7 +194,7 @@ export interface WaveDef { day: number; name: string; dirs: number; mix: Partial
 // Größen sind Basiswerte für Gegnerdichte 1.0
 export const WAVES_80: WaveDef[] = [
   { day: 8, name: 'Erste Welle', dirs: 1, size: 70, mix: { schlurfer: 0.75, laeufer: 0.25 } },
-  { day: 18, name: 'Zweite Welle', dirs: 1, size: 160, mix: { schlurfer: 0.62, laeufer: 0.3, brecher: 0.08 } },
+  { day: 18, name: 'Zweite Welle', dirs: 1, size: 135, mix: { schlurfer: 0.64, laeufer: 0.3, brecher: 0.06 } },
   { day: 28, name: 'Dritte Welle', dirs: 2, size: 300, mix: { schlurfer: 0.55, laeufer: 0.25, brecher: 0.1, spucker: 0.1 } },
   { day: 45, name: 'Vierte Welle', dirs: 2, size: 520, mix: { schlurfer: 0.45, laeufer: 0.25, brecher: 0.1, spucker: 0.08, schreier: 0.05, kraehe: 0.07 } },
   { day: 58, name: 'Fünfte Welle', dirs: 2, size: 800, mix: { schlurfer: 0.45, laeufer: 0.25, brecher: 0.1, spucker: 0.08, schreier: 0.05, kraehe: 0.07, koloss: 0.0015 } },

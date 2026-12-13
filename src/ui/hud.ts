@@ -625,7 +625,8 @@ export class Hud {
       for (const t of TECHS) for (const r of t.req) {
         const a = TMAP[r];
         const x1 = 20 + a.col * W + 132, y1 = 16 + a.row * Hh + 26, x2 = 20 + t.col * W, y2 = 16 + t.row * Hh + 26;
-        lines += `<path d="M${x1} ${y1} C${x1 + 10} ${y1} ${x2 - 10} ${y2} ${x2} ${y2}" stroke="${g.research.has(r) ? '#b8925a' : '#9cc0dd66'}" stroke-width="1.5" fill="none"/>`;
+        const mx = x2 - 9;
+        lines += `<path d="M${x1} ${y1} H${mx} V${y2} H${x2}" stroke="${g.research.has(r) ? '#b8925a' : '#9cc0dd66'}" stroke-width="1.5" fill="none"/>`;
       }
       const maxC = Math.max(...TECHS.map(t => t.col)) + 1, maxR = Math.max(...TECHS.map(t => t.row)) + 1;
       const sel = this.techSel ? TMAP[this.techSel] : null;
@@ -637,7 +638,7 @@ export class Hud {
         side += `<hr style="border-color:#9cc0dd44;width:100%"><h3>${esc(sel.name)}</h3><div>${esc(sel.desc)}</div><div class="small">Kosten: ${sel.cost} Punkte${sel.res ? ', ' + esc(costText(sel.res)) : ''}</div>${sel.req.length ? `<div class="small">Benötigt: ${sel.req.map(r => esc(TMAP[r].name)).join(', ')}</div>` : ''}
           ${done ? '<b>Erforscht.</b>' : g.researching === sel.id ? '<b>Wird erforscht…</b>' : `<button class="btn cta ${avail ? '' : 'dis'}" id="tGo">Forschen</button>`}`;
       }
-      const box = this.modal(`<div class="tree"><svg style="position:absolute;left:0;top:0;width:${20 + maxC * W}px;height:${16 + maxR * Hh}px;pointer-events:none">${lines}</svg><div style="position:relative;width:${20 + maxC * W}px;height:${16 + maxR * Hh}px">${nodes}</div></div><div class="side">${side}</div>`, 'blue');
+      const box = this.modal(`<div class="tree"><div style="position:relative;width:${20 + maxC * W}px;height:${16 + maxR * Hh}px"><svg style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none">${lines}</svg>${nodes}</div></div><div class="side">${side}</div>`, 'blue');
       box.querySelectorAll<HTMLElement>('[data-t]').forEach(el => el.onclick = () => { audio.play('paper'); this.techSel = el.dataset.t!; render(); });
       const go = document.getElementById('tGo');
       if (go) go.onclick = () => { const r = g.startResearch(this.techSel!); if (r) this.toast(r, 'warn'); else audio.play('gear'); render(); };

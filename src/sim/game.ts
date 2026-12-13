@@ -290,19 +290,8 @@ export class Game {
         if (b) { b.hp -= b.maxHp * 0.4; this.msg(`Ein Rohr ist geplatzt: ${this.def(b).name} in Brand.`, 'warn', b.x, b.y); this.fx.push({ k: 'fire', x: b.x + b.w / 2, y: b.y + b.h / 2, t: 0, d: 6 }); }
       } else this.msg('Der Kern hat den Überdruck gehalten.', 'info');
     }
-    // Welle überstanden
-    if (this.waveActive) {
-      const w = this.nextWave()!;
-      this.waveActive = false;
-      this.stats.wavesSurvived++;
-      this.hope = Math.min(100, this.hope + 8);
-      this.factions.wache = Math.min(100, this.factions.wache + 8);
-      // Überlebende Wellengegner ziehen sich in den Nebel zurück
-      for (let i = 0; i < this.horde.n; i++) if (this.horde.wave[i]) this.horde.wave[i] = 0;
-      if (w.final) { this.victory(); return; }
-      this.msg(`${w.name} überstanden. Die Kolonie atmet auf.`, 'good');
-      this.waveIdx++; this.waveAnnounced = false; this.horde.breachReported = false;
-    }
+    if (this.waveActive && !this.endWaveIfDone()) this.msg('Die Welle tobt weiter – sie ist noch nicht gebrochen.', 'danger');
+    if (this.over) return;
     this.day++;
     this.airshipReady = true;
     this.lawCooldown = Math.max(0, this.lawCooldown);
@@ -483,9 +472,11 @@ export class Game {
       if (P.automaten < max && this.res.stahl >= 4 && this.res.bauteile >= 3) { this.res.stahl -= 4; this.res.bauteile -= 3; P.automaten += 2; this.workDirty = true; }
     }
     this.checkPetitions();
+    if (this.waveActive && this.hourInt >= 7 && this.hourInt < 18) this.endWaveIfDone();
     // Expeditionen
     for (const e of [...this.scoutsOut]) if (this.day * 24 + this.hourInt >= e.back) this.expeditionReturns(e);
 
+    for (const r of RES_LIST) if (this.res[r] < 0) this.res[r] = 0;
     // Trends
     for (const r of RES_LIST) {
       const h = this.resHist[r];
@@ -1493,6 +1484,32 @@ export class Game {
     this.msg(`${w.name}! Sie kommen aus ${this.waveDir.map(d => DIR_NAMES[d]).join(', ')}.`, 'danger');
     this.emit('waveStart', w);
     this.requestPause(w.name + ' beginnt');
+  }
+
+  /** Welle gilt als gebrochen, wenn es hell ist und höchstens 15 % der Angreifer leben */
+  endWaveIfDone(): boolean {
+    if (!this.waveActive || this.waveSpawnLeft > 0) return false;
+    const w = this.nextWave()!;
+    if (w.final && this.wavePush < 2) return false;
+    if (this.isDark() || this.phase() === 'daemmerung') return false;
+    const H = this.horde;
+    let alive = 0; for (let i = 0; i < H.n; i++) if (H.wave[i]) alive++;
+    if (alive > Math.max(6, w.size * this.settings.density * 0.15)) return false;
+    this.waveActive = false;
+    this.stats.wavesSurvived++;
+    this.hope = Math.min(100, this.hope + 8);
+    this.factions.wache = Math.min(100, this.factions.wache + 8);
+    // Überlebende ziehen sich in den Nebel zurück: Unsichtbare verschwinden, Sichtbare werden zu Streunern am Rand
+    for (let i = H.n - 1; i >= 0; i--) if (H.wave[i]) {
+      const k = (H.y[i] | 0) * this.size + (H.x[i] | 0);
+      if (!(this.vis[k] & 2)) H.remove(i);
+      else { H.wave[i] = 0; }
+    }
+    if (w.final) { this.victory(); return true; }
+    this.msg(`${w.name} überstanden. Die Kolonie atmet auf.`, 'good');
+    this.emit('waveEnd', w);
+    this.waveIdx++; this.waveAnnounced = false; this.horde.breachReported = false;
+    return true;
   }
 
   colonyRadius() {
